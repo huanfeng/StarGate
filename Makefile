@@ -1,0 +1,33 @@
+# Go 工具链通过 docker 提供(本机未安装 go)
+GO_IMAGE ?= golang:1.26-alpine
+DOCKER_GO = docker run --rm --user $(shell id -u):$(shell id -g) -e GOCACHE=/tmp/gocache -v $(CURDIR):/src -w /src -e CGO_ENABLED=0 $(GO_IMAGE)
+
+VERSION ?= $(shell cat VERSION)
+LDFLAGS = -s -w -X pgm/internal/version.Version=$(VERSION)
+
+.PHONY: build test vet fmt e2e windows
+build:
+	$(DOCKER_GO) go build -trimpath -ldflags "$(LDFLAGS)" -o bin/pgm ./cmd/pgm
+
+# Windows 客户端(托盘 + Web 配置),依赖已 vendor,可离线构建;产物 dist/pgm-<版本>-windows-<arch>.zip
+WIN_ARCH ?= amd64
+windows:
+	$(DOCKER_GO) sh -c 'GOOS=windows GOARCH=$(WIN_ARCH) go build -trimpath -ldflags "$(LDFLAGS) -H=windowsgui" -o dist/windows-$(WIN_ARCH)/pgm.exe ./cmd/pgm'
+	cp packaging/windows/README.txt dist/windows-$(WIN_ARCH)/
+	cd dist/windows-$(WIN_ARCH) && python3 -m zipfile -c ../pgm-$(VERSION)-windows-$(WIN_ARCH).zip pgm.exe README.txt
+test:
+	$(DOCKER_GO) go test ./...
+# 端到端测试:需要真实 xray 与 geodata,XRAY_DIR 目录内含 xray、geoip.dat、geosite.dat
+XRAY_DIR ?= /opt/pgm/xray/current
+e2e:
+	docker run --rm --user $(shell id -u):$(shell id -g) -e GOCACHE=/tmp/gocache -v $(CURDIR):/src -v $(XRAY_DIR):/xray:ro -w /src -e CGO_ENABLED=0 \
+		-e PGM_XRAY_BIN=/xray/xray -e PGM_XRAY_ASSETS=/xray $(GO_IMAGE) go test -count=1 -run 'E2E' -v ./internal/...
+vet:
+	$(DOCKER_GO) go vet ./...
+fmt:
+	$(DOCKER_GO) gofmt -w .
+
+# 构建前端到 internal/httpapi/static(通过 node 容器)
+.PHONY: web
+web:
+	docker run --rm -v $(CURDIR):/src -e HOME=/tmp --user $(shell id -u):$(shell id -g) node:22-alpine sh /src/scripts/web-build.sh

@@ -1,0 +1,34 @@
+[Unit]
+Description=PGM Proxy Gateway Manager
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# 阶段一以 root 运行:写 /proc/sys(ip_forward、send_redirects)与加载 nft/路由需要。
+# 通过能力白名单与文件系统保护收紧;后续版本再拆分为非特权用户。
+User=root
+ExecStart=/usr/local/bin/pgm serve
+Restart=on-failure
+RestartSec=3
+Environment=PGM_DATA=/var/lib/pgm/state.json
+# 管理员账号/监听地址等可放在 /etc/pgm/pgm.env(权限 0600)
+EnvironmentFile=-/etc/pgm/pgm.env
+RuntimeDirectory=pgm
+StateDirectory=pgm
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/pgm /run/pgm /opt/pgm
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+# 需要写 /proc/sys/net/ipv4/*,不能开启 ProtectKernelTunables
+LimitNOFILE=65535
+# 停止时 pgm 自己会先移除拦截规则;异常退出的兜底见 ExecStopPost
+ExecStopPost=-/usr/local/bin/pgm rules clear
+
+[Install]
+WantedBy=multi-user.target

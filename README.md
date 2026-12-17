@@ -1,0 +1,39 @@
+# PGM — Proxy Gateway Manager
+
+基于 Xray 的轻量 Linux 透明代理旁路网关。设计见 [docs/PGM_Xray_Gateway_Architecture.md](docs/PGM_Xray_Gateway_Architecture.md)。
+
+## 当前进度(阶段一)
+
+- Go 后端:订阅/节点、Xray 配置生成与进程守护、nftables TPROXY 规则、Web API、登录。
+- Web 界面(React,沿用 StarBox 的 UI):仪表盘、节点与订阅、日志、设置(含账号)。
+- `scripts/install.sh` / `uninstall.sh`、systemd 单元、`pgm doctor` 风格的环境检查(Web 仪表盘中运行)。
+
+## Windows 客户端
+
+`make windows` 生成 `dist/pgm-*-windows-amd64.zip`(托盘 + Web 配置,系统代理 / TUN,对标 v2rayN),说明见 [packaging/windows/README.txt](packaging/windows/README.txt) 与架构文档 §8.2–8.4。
+
+## 开发
+
+本机未装 Go/Node,通过 docker 构建(见 Makefile):
+
+    make test      # Go 测试
+    make web       # 构建前端 → internal/httpapi/static(含前端测试)
+    make build     # 构建 bin/pgm(内嵌前端)
+
+开发时允许弱密码(**仅限开发**):
+
+    PGM_DATA=/tmp/pgm.json PGM_LISTEN=127.0.0.1:8080 \
+    PGM_ADMIN_USER=dev PGM_ADMIN_PASSWORD=dev PGM_ALLOW_WEAK_PASSWORD=1 ./bin/pgm serve
+
+## 登录与密码
+
+- 首次启动:若未设置 `PGM_ADMIN_PASSWORD`,会生成随机强密码并**只打印一次**到日志(`journalctl -u pgm`)。
+- 默认强密码策略:≥10 位,大小写/数字/符号至少三类。`PGM_ALLOW_WEAK_PASSWORD=1` 才允许弱密码。
+- 自定义账号:启动前设置 `PGM_ADMIN_USER` / `PGM_ADMIN_PASSWORD`;之后可在 Web「设置 → 管理员账号」修改,或 `pgm user set <用户名>`;忘记密码用 `pgm reset-password`。
+- 登录表单带标准 `autocomplete`,浏览器/密码管理器可以记住用户名与密码。
+- 密码以 PBKDF2-SHA256(60 万次)加盐保存;会话为 HttpOnly + SameSite=Strict Cookie;登录有限速;写操作需要 `X-PGM` 头。
+
+## 验证
+
+    unshare -rn sh prototype/netns-smoke.sh   # nft/路由 应用与清理(无需 Xray)
+    # 真实 Xray 的完整 run 流程见 prototype/netns-run.sh
