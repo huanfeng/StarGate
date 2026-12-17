@@ -30,7 +30,7 @@ const PRESETS: { label: string; rule: Omit<RuleItem, 'enabled'> }[] = [
   { label: '游戏平台下载直连', rule: { name: '游戏下载直连', domains: ['geosite:category-games@cn'], target: 'direct' } },
 ]
 
-type Form = { name: string; target: string; domains: string; ips: string; ports: string; network: string; protocol: string[]; sources: string }
+type Form = { name: string; target: string; domains: string; ips: string; ports: string; network: string; protocol: string[]; sources: string; process: string }
 const toForm = (r?: RuleItem): Form => ({
   name: r?.name ?? '',
   target: r?.target ?? 'proxy',
@@ -40,6 +40,7 @@ const toForm = (r?: RuleItem): Form => ({
   network: r?.network || 'any',
   protocol: r?.protocol ?? [],
   sources: (r?.sources ?? []).join('\n'),
+  process: (r?.process ?? []).join('\n'),
 })
 const lines = (s: string) =>
   s
@@ -77,6 +78,7 @@ function summary(r: RuleItem): string {
   if (r.network) parts.push(r.network.toUpperCase())
   if (r.protocol?.length) parts.push(`协议 ${r.protocol.join('/')}`)
   if (r.sources?.length) parts.push(`来源 ${r.sources.join(', ')}`)
+  if (r.process?.length) parts.push(`应用 ${r.process.join(', ')}`)
   return parts.join(' · ')
 }
 
@@ -118,6 +120,8 @@ export default function Rules() {
   const { confirm: ask, confirmNode } = useConfirm()
   const rules = useQuery({ queryKey: ['rules'], queryFn: () => api<RuleItem[]>('/api/rules') })
   const { opts, label } = useTargets()
+  const st = useQuery({ queryKey: ['status'], queryFn: () => api<StatusData>('/api/status') })
+  const client = st.data?.run_mode === 'client'
   const [dlg, setDlg] = useState<{ open: boolean; index?: number }>({ open: false })
   const [form, setForm] = useState<Form>(toForm())
   const list = rules.data ?? []
@@ -151,6 +155,7 @@ export default function Rules() {
       network: form.network === 'any' ? '' : (form.network as 'tcp' | 'udp'),
       protocol: form.protocol,
       sources: lines(form.sources),
+      process: lines(form.process),
     }
     const next = [...list]
     if (dlg.index !== undefined) next[dlg.index] = r
@@ -297,6 +302,11 @@ export default function Rules() {
           <Field label="IP" hint="每行一个:IP、CIDR 或 geoip:telegram">
             <Textarea rows={3} value={form.ips} onChange={(e) => setForm({ ...form, ips: e.target.value })} spellCheck={false} />
           </Field>
+          {(client || form.process.trim() !== '') && (
+            <Field label="应用(进程名)" hint="仅客户端模式:每行一个进程名,如 chrome.exe、curl(也可写完整路径);只匹配本机发起、经 PGM 的连接">
+              <Textarea rows={3} value={form.process} onChange={(e) => setForm({ ...form, process: e.target.value })} spellCheck={false} />
+            </Field>
+          )}
           <Field label="来源设备" hint="每行一个客户端 IP 或网段">
             <Textarea rows={3} value={form.sources} onChange={(e) => setForm({ ...form, sources: e.target.value })} spellCheck={false} />
           </Field>

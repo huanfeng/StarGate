@@ -2,8 +2,10 @@ package httpapi
 
 import (
 	"testing"
+	"time"
 
 	"pgm/internal/node"
+	"pgm/internal/service"
 	"pgm/internal/store"
 )
 
@@ -171,5 +173,28 @@ func TestTunSettingsAndElevation(t *testing.T) {
 	}
 	if code, _ := a.call("POST", "/api/system/elevate", nil); code != 400 {
 		t.Fatal("elevate without handler must fail")
+	}
+}
+
+func TestTrafficAPI(t *testing.T) {
+	a, s := login(t)
+	now := time.Now()
+	s.Svc.Traffic.Add(map[string]service.Stat{"node-abc": {Up: 10, Down: 20}, "direct": {Up: 1, Down: 2}}, now)
+	d := a.ok("GET", "/api/traffic?days=7", nil).(map[string]any)
+	items := d["items"].([]any)
+	if len(items) != 2 || len(d["daily"].([]any)) != 1 {
+		t.Fatalf("traffic: %v", d)
+	}
+	if code, _ := a.call("POST", "/api/traffic/reset", map[string]string{"tag": "bogus"}); code != 400 {
+		t.Fatal("bad tag accepted")
+	}
+	a.ok("POST", "/api/traffic/reset", map[string]string{"tag": "node-abc"})
+	d = a.ok("GET", "/api/traffic", nil).(map[string]any)
+	if len(d["items"].([]any)) != 1 {
+		t.Fatalf("after node reset: %v", d)
+	}
+	a.ok("POST", "/api/traffic/reset", map[string]string{"tag": "all"})
+	if d = a.ok("GET", "/api/traffic", nil).(map[string]any); len(d["items"].([]any)) != 0 || d["reset"] == "" {
+		t.Fatalf("after full reset: %v", d)
 	}
 }

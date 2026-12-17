@@ -121,6 +121,7 @@ export interface RuleItem {
   network?: '' | 'tcp' | 'udp'
   protocol?: string[]
   sources?: string[]
+  process?: string[]
   target: string
 }
 export interface InboundItem {
@@ -389,4 +390,25 @@ export function reloadNote(r: MutateResp | undefined, ok: string): { ok: boolean
   if (r?.reload_error) return { ok: false, msg: `已保存,但应用失败: ${r.reload_error}` }
   if (r?.pending) return { ok: true, msg: `${ok},点击顶部「应用」后生效` }
   return { ok: true, msg: r?.restarted ? `${ok},已应用` : ok }
+}
+
+export interface TrafficItem {
+  tag: string
+  name: string
+  kind: 'node' | 'direct'
+  up: number
+  down: number
+}
+export interface TrafficDay {
+  date: string
+  proxy_up: number
+  proxy_down: number
+  direct_up: number
+  direct_down: number
+}
+export interface TrafficData {
+  days: number
+  items: TrafficItem[]
+  daily: TrafficDay[]
+  reset: string
 }

@@ -38,13 +38,14 @@ type Snapshot struct {
 	Tun        bool // setting
 	Elevated   bool
 	CanElevate bool
+	Speed      service.Speed
 }
 
 // TrayNodeLimit caps the nodes listed in the tray menu.
 const TrayNodeLimit = 40
 
 func (s *Server) Snapshot() Snapshot {
-	snap := Snapshot{Status: s.Svc.Status()}
+	snap := Snapshot{Status: s.Svc.Status(), Speed: s.Svc.Speed()}
 	snap.Elevated, snap.CanElevate = snap.Status.Elevated, s.Elevate != nil
 	s.St.View(func(d *store.Data) {
 		set := d.Settings

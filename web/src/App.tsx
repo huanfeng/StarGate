@@ -11,6 +11,7 @@ import Dashboard from './pages/Dashboard'
 import Devices from './pages/Devices'
 import Login from './pages/Login'
 import Inbounds from './pages/Inbounds'
+import Traffic from './pages/Traffic'
 import Connections from './pages/Connections'
 import Logs from './pages/Logs'
 import Nodes from './pages/Nodes'
@@ -45,6 +46,7 @@ function Gate() {
         <Route path="components" element={<ComponentsPage />} />
         <Route path="logs" element={<Logs />} />
         <Route path="connections" element={<Connections />} />
+        <Route path="traffic" element={<Traffic />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
     </Routes>

@@ -80,6 +80,7 @@ type tray struct {
 	lastErr  string
 	icon     string
 	status   *systray.MenuItem
+	speed    *systray.MenuItem
 	toggle   *systray.MenuItem
 	sysItems []*systray.MenuItem
 	modeItem []*systray.MenuItem
@@ -125,6 +126,8 @@ func (t *tray) ready() {
 
 	t.status = systray.AddMenuItem("PGM", "")
 	t.status.Disable()
+	t.speed = systray.AddMenuItem("速度: -", "")
+	t.speed.Disable()
 	systray.AddSeparator()
 	t.toggle = systray.AddMenuItem("启动代理", "启动/停止 Xray")
 	on(t.toggle, func() {
@@ -323,19 +326,19 @@ func (t *tray) update() {
 		line = "错误: " + firstLine(errMsg)
 	}
 	t.status.SetTitle(truncate(line, 60))
-	tip := "PGM " + state + "\n出口: " + exit + "\n模式: " + modeLabel(s.ProxyMode)
+	// Tooltip (Windows keeps ~127 characters): most useful lines first.
+	tip := "PGM " + state + " · " + exit
+	speedLine, tipSpeed := "速度: -", ""
 	if s.Status.Running {
-		tip += "\n接入: " + via
+		sp := s.Speed
+		speedLine = fmt.Sprintf("速度  代理 ↑%s ↓%s · 直连 ↑%s ↓%s", rate(sp.ProxyUp), rate(sp.ProxyDown), rate(sp.DirectUp), rate(sp.DirectDown))
+		tipSpeed = fmt.Sprintf("\n代理 ↑%s ↓%s\n直连 ↑%s ↓%s", rate(sp.ProxyUp), rate(sp.ProxyDown), rate(sp.DirectUp), rate(sp.DirectDown))
 	}
-	switch s.Status.SystemProxy {
-	case "on":
-		tip += "\n系统代理: " + s.Status.ProxyAddr
-	case "other":
-		tip += "\n系统代理: 其他程序"
-	case "off":
-		tip += "\n系统代理: 未设置"
+	tip += tipSpeed + "\n" + modeLabel(s.ProxyMode)
+	if via != "" {
+		tip += " · " + via
 	}
-	tip += "\n(双击打开管理界面)"
+	t.speed.SetTitle(speedLine)
 	systray.SetTooltip(truncate(tip, 126))
 	if s.Status.Running {
 		t.toggle.SetTitle("停止代理")
@@ -436,6 +439,20 @@ func (t *tray) syncExits(s httpapi.Snapshot) {
 			check(it, o.Target == s.Active)
 		}
 	}
+}
+
+// rate formats bytes per second ("1.2 MB/s").
+func rate(b float64) string {
+	units := []string{"B/s", "KB/s", "MB/s", "GB/s"}
+	i := 0
+	for b >= 1024 && i < len(units)-1 {
+		b /= 1024
+		i++
+	}
+	if i == 0 {
+		return fmt.Sprintf("%.0f %s", b, units[i])
+	}
+	return fmt.Sprintf("%.1f %s", b, units[i])
 }
 
 func truncate(s string, n int) string {

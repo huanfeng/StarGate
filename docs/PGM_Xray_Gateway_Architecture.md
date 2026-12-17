@@ -314,6 +314,13 @@ table inet pgm {
 
 ---
 
+### 8.5 流量统计、实时速度与按应用分流
+
+- **流量统计**：`Service.sampleLoop` 每 5 秒读取 Xray 统计（`xray api statsquery`），把 `outbound>>>node-*` 与 `direct` 的增量按天累计到 `traffic.json`（与 `state.json` 同目录，保留 400 天，30 秒落盘、停止时落盘）。计数器回退视为 Xray 重启，整值计为新增。API：`GET /api/traffic?days=N`（0=全部）、`POST /api/traffic/reset {tag: node-xxx|direct|all}`（立即生效，不走「保存→应用」）。网页「流量」页按今日/7 天/30 天/全部查看，并可按节点或全部重置。
+- **实时速度**：同一采样算出代理/直连的上下行速度，显示在托盘悬停提示与菜单「速度」行（`Snapshot.Speed`）。
+- **按应用分流**：规则新增 `process`（进程名或路径），编译为 Xray 路由 `process` 条件；仅客户端模式可用，匹配本机发起的连接（Windows 实测经 HTTP 入站可匹配 `curl.exe`，`curl` 不带后缀也可）。
+- **连接断开**：Xray 没有按连接断开的接口；要中断现有连接只能重启 Xray（仪表盘「重启」）。
+
 ## 9. Web UI（复用 StarBox）
 
 ### 9.1 与 StarBox 的一致性要求

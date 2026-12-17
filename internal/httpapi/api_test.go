@@ -193,6 +193,11 @@ func TestDevicesAndSettings(t *testing.T) {
 		t.Fatal("bad dns must be rejected")
 	}
 	cur["remote_dns"] = "https://1.1.1.1/dns-query"
+	cur["dns"] = "225.5.5.5" // multicast: a typo for 223.5.5.5
+	if code, _ := a.call("PUT", "/api/settings", cur); code != 400 {
+		t.Fatal("multicast dns must be rejected")
+	}
+	cur["dns"] = "223.5.5.5"
 	cur["dns_hijack"] = true
 	a.ok("PUT", "/api/settings", cur)
 	s.St.View(func(d *store.Data) {

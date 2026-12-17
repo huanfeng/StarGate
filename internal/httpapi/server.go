@@ -171,6 +171,8 @@ func (s *Server) Handler() http.Handler {
 	api("GET /api/settings", s.getSettings)
 	api("PUT /api/settings", s.putSettings)
 	api("GET /api/stats", s.stats)
+	api("GET /api/traffic", s.traffic)
+	api("POST /api/traffic/reset", s.resetTraffic)
 	api("GET /api/check", s.listChecks)
 	api("POST /api/check", s.connectivity)
 	api("GET /api/core", s.coreStatus)

@@ -1,6 +1,22 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, Boxes, Cable, Check, CircleAlert, Gauge, LogOut, Menu, MonitorSmartphone, Route, ScrollText, Server, Settings, Undo2 } from 'lucide-react'
+import {
+  Activity,
+  BarChart3,
+  Boxes,
+  Cable,
+  Check,
+  CircleAlert,
+  Gauge,
+  LogOut,
+  Menu,
+  MonitorSmartphone,
+  Route,
+  ScrollText,
+  Server,
+  Settings,
+  Undo2,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { AccentPicker } from '../shared/AccentPicker'
@@ -22,6 +38,7 @@ const nav = [
   { to: '/inbounds', label: '代理入站', icon: Cable },
   { to: '/components', label: '组件更新', icon: Boxes },
   { to: '/connections', label: '连接', icon: Activity },
+  { to: '/traffic', label: '流量', icon: BarChart3 },
   { to: '/logs', label: '日志', icon: ScrollText },
   { to: '/settings', label: '设置', icon: Settings },
 ]

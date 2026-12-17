@@ -47,10 +47,11 @@ type Status struct {
 }
 
 type Service struct {
-	st    *store.Store
-	gw    *gateway.Gateway
-	Logs  *LogBuf
-	Conns *ConnLog
+	st      *store.Store
+	gw      *gateway.Gateway
+	Logs    *LogBuf
+	Conns   *ConnLog
+	Traffic *Traffic
 
 	mu      sync.Mutex
 	running bool
@@ -69,10 +70,14 @@ type Service struct {
 	gwUsed bool   // nft/routing rules were applied by this process
 	sysSet string // OS proxy server this process set ("" = none)
 	sysKey string // server + bypass list last applied
+
+	speed    Speed
+	sampleAt time.Time
 }
 
 func New(st *store.Store, gw *gateway.Gateway, logs *LogBuf) *Service {
-	s := &Service{st: st, gw: gw, Logs: logs, Conns: NewConnLog(3000)}
+	s := &Service{st: st, gw: gw, Logs: logs, Conns: NewConnLog(3000),
+		Traffic: NewTraffic(filepath.Join(filepath.Dir(st.Path()), "traffic.json"))}
 	logs.SetSink(s.Conns.Feed)
 	return s
 }
@@ -279,6 +284,10 @@ func (s *Service) stopLocked() error {
 		s.gwUsed = false
 	}
 	s.restoreSysProxy() // before Xray goes away, so apps never point at a dead port
+	if s.running {
+		s.account(time.Now()) // do not lose what ran since the last sample
+		s.Traffic.Forget()
+	}
 	if s.cancel != nil {
 		s.cancel()
 		<-s.done
@@ -349,6 +358,7 @@ func (s *Service) stopRA() {
 // IPv6 prefixes change (e.g. a new prefix from the ISP), the kernel plan is
 // re-applied without restarting Xray. Blocks until ctx is done.
 func (s *Service) Maintain(ctx context.Context) {
+	go s.sampleLoop(ctx)
 	tick := time.NewTicker(2 * time.Minute)
 	defer tick.Stop()
 	for {
@@ -527,6 +537,11 @@ func (s *Service) Stats() (map[string]*Stat, error) {
 	if !s.Running() {
 		return map[string]*Stat{}, nil
 	}
+	return s.statsRaw()
+}
+
+// statsRaw queries Xray without checking s.running (usable while s.mu is held).
+func (s *Service) statsRaw() (map[string]*Stat, error) {
 	set := s.settings()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()

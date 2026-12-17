@@ -468,6 +468,10 @@ func userRule(ur *store.Rule, t target) (m, error) {
 		x["source"] = ur.Sources
 		n++
 	}
+	if len(ur.Process) > 0 {
+		x["process"] = ur.Process
+		n++
+	}
 	if n == 0 {
 		return nil, fmt.Errorf("规则 %q 没有任何匹配条件", ur.Name)
 	}

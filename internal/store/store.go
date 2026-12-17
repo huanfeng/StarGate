@@ -52,6 +52,7 @@ type Rule struct {
 	Network  string   `json:"network,omitempty"`  // "", "tcp", "udp"
 	Protocol []string `json:"protocol,omitempty"` // sniffed: http, tls, quic, bittorrent
 	Sources  []string `json:"sources,omitempty"`  // client IP/CIDR
+	Process  []string `json:"process,omitempty"`  // client mode: process names, e.g. "chrome.exe"
 	Target   string   `json:"target"`
 }
 

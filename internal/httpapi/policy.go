@@ -199,6 +199,10 @@ func normalizeRule(d *store.Data, x *store.Rule) error {
 		return bad("规则需要名称")
 	}
 	x.Domains, x.IPs, x.Sources, x.Protocol = cleanList(x.Domains), cleanList(x.IPs), cleanList(x.Sources), cleanList(x.Protocol)
+	x.Process = cleanList(x.Process)
+	if len(x.Process) > 0 && !d.Settings.IsClient() {
+		return bad(fmt.Sprintf("规则「%s」:按应用(进程)分流只在客户端模式可用", x.Name))
+	}
 	x.Ports = strings.ReplaceAll(strings.TrimSpace(x.Ports), " ", "")
 	if x.Ports != "" {
 		if !portRe.MatchString(x.Ports) {
@@ -235,7 +239,7 @@ func normalizeRule(d *store.Data, x *store.Rule) error {
 	if x.Network != "" && x.Network != "tcp" && x.Network != "udp" {
 		return bad("网络类型只能是 tcp 或 udp")
 	}
-	if len(x.Domains)+len(x.IPs)+len(x.Sources)+len(x.Protocol) == 0 && x.Ports == "" && x.Network == "" {
+	if len(x.Domains)+len(x.IPs)+len(x.Sources)+len(x.Protocol)+len(x.Process) == 0 && x.Ports == "" && x.Network == "" {
 		return bad(fmt.Sprintf("规则「%s」至少需要一个匹配条件", x.Name))
 	}
 	if err := validTarget(d, x.Target); err != nil {

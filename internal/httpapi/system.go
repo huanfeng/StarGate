@@ -121,6 +121,28 @@ func validDNS(v string) bool {
 	return err == nil && net.ParseIP(h) != nil
 }
 
+// dnsAddrProblem rejects literal DNS addresses that can never answer
+// (multicast, unspecified, reserved): usually a typo like 225.5.5.5 for
+// 223.5.5.5.
+func dnsAddrProblem(v string) string {
+	host := v
+	if strings.Contains(v, "://") {
+		if u, err := url.Parse(v); err == nil {
+			host = u.Hostname()
+		}
+	} else if h, _, err := net.SplitHostPort(v); err == nil {
+		host = h
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return ""
+	}
+	if ip.IsMulticast() || ip.IsUnspecified() || ip.Equal(net.IPv4bcast) || (ip.To4() != nil && ip.To4()[0] >= 240) {
+		return host + " 不是可用的单播地址,请确认是否输错(AliDNS 是 223.5.5.5,DNSPod 是 119.29.29.29)"
+	}
+	return ""
+}
+
 func validHTTPURL(v string) bool {
 	u, err := url.Parse(v)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
@@ -142,6 +164,11 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) (any, error
 	}
 	if !validDNS(in.RemoteDNS) {
 		return nil, bad("远程 DNS 格式无效(例: https://1.1.1.1/dns-query 或 tcp://8.8.8.8)")
+	}
+	for _, v := range []string{in.DNS, in.RemoteDNS} {
+		if msg := dnsAddrProblem(v); msg != "" {
+			return nil, bad("DNS 地址无效: " + msg)
+		}
 	}
 	if in.TProxyPort < 1024 || in.TProxyPort > 65535 {
 		return nil, bad("TPROXY 端口应在 1024-65535")

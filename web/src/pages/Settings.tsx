@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FileDown, FileUp } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { Badge } from '../shared/ui/badge'
 import { Button } from '../shared/ui/button'
 import { Card } from '../shared/ui/card'
 import { useConfirm } from '../shared/ui/confirm'
@@ -54,13 +55,42 @@ function ProxySettings() {
   const q = useQuery({ queryKey: ['settings'], queryFn: () => api<SettingsData>('/api/settings') })
   const inbounds = useQuery({ queryKey: ['inbounds'], queryFn: () => api<InboundItem[]>('/api/inbounds') })
   const [f, setF] = useState<SettingsData | null>(null)
+  const [base, setBase] = useState<SettingsData | null>(null) // as last loaded / saved
   const [bypass, setBypass] = useState('')
+  const [baseBypass, setBaseBypass] = useState('')
+  const dirty = !!f && !!base && (JSON.stringify(f) !== JSON.stringify(base) || bypass !== baseBypass)
+  const dirtyRef = useRef(false)
+  dirtyRef.current = dirty
   useEffect(() => {
-    if (q.data) {
+    if (q.data && !dirtyRef.current) {
       setF(q.data)
+      setBase(q.data)
       setBypass(q.data.extra_bypass.join('\n'))
+      setBaseBypass(q.data.extra_bypass.join('\n'))
     }
   }, [q.data])
+  /** 立即生效的操作:成功后只同步这些字段,不动用户尚未保存的其他修改 */
+  const applyNow = (patch: Partial<SettingsData>) => {
+    setF((x) => (x ? { ...x, ...patch } : x))
+    setBase((x) => (x ? { ...x, ...patch } : x))
+    qc.invalidateQueries({ queryKey: ['status'] })
+  }
+  const sysProxy = useMutation({
+    mutationFn: (v: { mode: SettingsData['system_proxy']; inbound?: string }) => api('/api/system-proxy', { method: 'PUT', body: v }),
+    onSuccess: (_d, v) => {
+      applyNow({ system_proxy: v.mode, ...(v.inbound ? { sys_proxy_inbound: v.inbound } : {}) })
+      toast.success('系统代理已更新')
+    },
+    onError,
+  })
+  const tunNow = useMutation({
+    mutationFn: (enabled: boolean) => api('/api/tun', { method: 'PUT', body: { enabled } }),
+    onSuccess: (_d, on) => {
+      applyNow({ tun: on })
+      toast.success(on ? 'TUN 模式已开启' : 'TUN 模式已关闭')
+    },
+    onError,
+  })
   const save = useMutation({
     mutationFn: () =>
       api<MutateResp>('/api/settings', {
@@ -73,7 +103,11 @@ function ProxySettings() {
             .filter(Boolean),
         },
       }),
-    onSuccess: (r) => notifySaved(r, '设置已保存'),
+    onSuccess: (r) => {
+      setBase(f)
+      setBaseBypass(bypass)
+      notifySaved(r, '设置已保存')
+    },
     onError,
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['settings'] })
@@ -85,6 +119,29 @@ function ProxySettings() {
   const client = f.run_mode === 'client'
   return (
     <Card className="grid gap-6 p-5">
+      <TopBar
+        title="设置"
+        desc="带「立即生效」的项目改动后马上执行,不需要保存;其余项目修改后点右上角「保存设置」,再按提示「应用」才会作用到运行中的代理。"
+        actions={
+          <div className="flex items-center gap-2">
+            {dirty && <Badge tone="warning">有未保存的更改</Badge>}
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!dirty || save.isPending}
+              onClick={() => {
+                setF(base)
+                setBypass(baseBypass)
+              }}
+            >
+              还原
+            </Button>
+            <Button size="sm" variant="primary" loading={save.isPending} disabled={!dirty} onClick={() => save.mutate()}>
+              保存设置
+            </Button>
+          </div>
+        }
+      />
       <Section
         title="运行模式"
         desc={
@@ -107,7 +164,7 @@ function ProxySettings() {
         )}
         {client && (
           <Field
-            label="系统代理"
+            label="系统代理(立即生效)"
             hint={
               f.system_proxy_supported ? '让 Windows 系统代理指向下方选择的「系统代理入口」' : '当前系统不支持自动设置系统代理,请在应用中手动配置代理入站端口'
             }
@@ -115,16 +172,16 @@ function ProxySettings() {
             <Select
               value={f.system_proxy}
               disabled={!f.system_proxy_supported}
-              onValueChange={(v) => set({ system_proxy: v as SettingsData['system_proxy'] })}
+              onValueChange={(v) => sysProxy.mutate({ mode: v as SettingsData['system_proxy'] })}
               options={SYS_PROXY_MODES.map((m) => ({ value: m.value, label: m.label, hint: m.hint }))}
             />
           </Field>
         )}
         {client && (
-          <Field label="系统代理入口" hint="系统代理(以及用环境变量的程序)接入的本机代理端口;被选中的入站不能在「代理入站」里删除或停用">
+          <Field label="系统代理入口(立即生效)" hint="系统代理(以及用环境变量的程序)接入的本机代理端口;被选中的入站不能在「代理入站」里删除或停用">
             <Select
               value={f.sys_proxy_inbound}
-              onValueChange={(v) => set({ sys_proxy_inbound: v })}
+              onValueChange={(v) => sysProxy.mutate({ mode: f.system_proxy, inbound: v })}
               options={(inbounds.data ?? [])
                 .filter((x) => x.enabled && x.protocol !== 'socks')
                 .map((x) => ({ value: x.id ?? '', label: x.name, hint: `${x.listen}:${x.port}` }))}
@@ -213,11 +270,11 @@ function ProxySettings() {
             />
           )}
           <Toggle
-            label="启用 TUN 模式"
+            label="启用 TUN 模式(立即生效)"
             hint={f.elevated ? '已具备管理员权限' : '当前没有管理员权限,无法开启:请先在仪表盘点「以管理员身份重新启动」(或开启下面的「总是以管理员身份运行」)'}
             checked={f.tun}
-            disabled={!f.elevated && !f.tun}
-            onChange={(v) => set({ tun: v })}
+            disabled={(!f.elevated && !f.tun) || tunNow.isPending}
+            onChange={(v) => tunNow.mutate(v)}
           />
           {f.tun && (
             <>
@@ -287,11 +344,6 @@ function ProxySettings() {
           </Field>
         )}
       </Section>
-      <div className="flex justify-end">
-        <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>
-          保存设置
-        </Button>
-      </div>
     </Card>
   )
 }
@@ -400,7 +452,6 @@ function AccountSettings() {
 export default function SettingsPage() {
   return (
     <div className="mx-auto grid w-full max-w-4xl gap-4 p-4 md:p-6">
-      <TopBar title="设置" />
       <ProxySettings />
       <BackupSettings />
       <AccountSettings />
