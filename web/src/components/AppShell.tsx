@@ -30,17 +30,33 @@ import { api, type ChangesData, type MutateResp, type StatusData } from '../lib/
 import { onError } from '../lib/notify'
 import { Logo } from './Logo'
 
-const nav = [
-  { to: '/', label: '仪表盘', icon: Gauge, end: true },
-  { to: '/nodes', label: '节点', icon: Server },
-  { to: '/rules', label: '分流规则', icon: Route },
-  { to: '/devices', label: '访问控制', icon: MonitorSmartphone, gatewayOnly: true },
-  { to: '/inbounds', label: '代理入站', icon: Cable },
-  { to: '/components', label: '组件更新', icon: Boxes },
-  { to: '/connections', label: '连接', icon: Activity },
-  { to: '/traffic', label: '流量', icon: BarChart3 },
-  { to: '/logs', label: '日志', icon: ScrollText },
-  { to: '/settings', label: '设置', icon: Settings },
+type NavEntry = { to: string; label: string; icon: typeof Gauge; end?: boolean; gatewayOnly?: boolean }
+const navGroups: { title?: string; items: NavEntry[] }[] = [
+  { items: [{ to: '/', label: '仪表盘', icon: Gauge, end: true }] },
+  {
+    title: '代理',
+    items: [
+      { to: '/nodes', label: '节点', icon: Server },
+      { to: '/rules', label: '分流规则', icon: Route },
+      { to: '/inbounds', label: '代理入站', icon: Cable },
+      { to: '/devices', label: '访问控制', icon: MonitorSmartphone, gatewayOnly: true },
+    ],
+  },
+  {
+    title: '监控',
+    items: [
+      { to: '/connections', label: '连接', icon: Activity },
+      { to: '/traffic', label: '流量', icon: BarChart3 },
+      { to: '/logs', label: '日志', icon: ScrollText },
+    ],
+  },
+  {
+    title: '系统',
+    items: [
+      { to: '/components', label: '组件更新', icon: Boxes },
+      { to: '/settings', label: '设置', icon: Settings },
+    ],
+  },
 ]
 
 function Sidebar({ username, onNavigate }: { username: string; onNavigate?: () => void }) {
@@ -61,25 +77,32 @@ function Sidebar({ username, onNavigate }: { username: string; onNavigate?: () =
         <Logo />
       </div>
       <nav className="grid gap-1">
-        {nav
-          .filter((i) => !(client && i.gatewayOnly))
-          .map((i) => (
-            <NavLink
-              key={i.to}
-              to={i.to}
-              end={i.end}
-              onClick={onNavigate}
-              className={({ isActive }) =>
-                cn(
-                  'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors',
-                  isActive ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-surface-hover hover:text-text',
-                )
-              }
-            >
-              <i.icon className="size-[18px]" />
-              {i.label}
-            </NavLink>
-          ))}
+        {navGroups.map((g, gi) => {
+          const items = g.items.filter((i) => !(client && i.gatewayOnly))
+          if (items.length === 0) return null
+          return (
+            <div key={gi} className="grid gap-1">
+              {g.title && <div className="px-3 pb-1 pt-4 text-xs font-medium text-muted">{g.title}</div>}
+              {items.map((i) => (
+                <NavLink
+                  key={i.to}
+                  to={i.to}
+                  end={i.end}
+                  onClick={onNavigate}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors',
+                      isActive ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-surface-hover hover:text-text',
+                    )
+                  }
+                >
+                  <i.icon className="size-[18px]" />
+                  {i.label}
+                </NavLink>
+              ))}
+            </div>
+          )
+        })}
       </nav>
       <div className="mt-auto flex items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2">
         <span className="truncate text-sm">{username}</span>
