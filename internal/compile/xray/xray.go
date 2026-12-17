@@ -430,7 +430,13 @@ func (c *compiler) rules(proxy target) ([]any, error) {
 			rule(direct, "domain", []string{"geosite:cn"}),
 			rule(proxy, "domain", []string{"geosite:geolocation-!cn"}),
 			rule(direct, "ip", []string{"geoip:cn"}),
-			rule(proxy, "network", "tcp,udp"))
+			// The catch-all must be an IP rule, not a "network" rule: a network
+			// rule already matches in Xray's first pass and would stop
+			// IPIfNonMatch from ever resolving the domain, sending every domain
+			// missing from geosite:cn (CDN-hosted Chinese sites) through the
+			// proxy. Unresolvable domains fall back to the first outbound (the
+			// proxy).
+			rule(proxy, "ip", []string{"0.0.0.0/0", "::/0"}))
 	}
 	return r, nil
 }
@@ -525,6 +531,11 @@ func (c *compiler) dns() m {
 			// domestic DNS (polluted/CN-mirror answers): ask the remote DNS first.
 			m{"address": remote, "domains": []string{"geosite:google"}, "skipFallback": true},
 			m{"address": domestic, "domains": []string{"geosite:cn", "geosite:private"}, "skipFallback": true},
+			// Everything else: ask the domestic DNS first and accept the answer
+			// only if it is a mainland IP. Domains missing from geosite:cn
+			// (CDN-hosted Chinese sites) then still go direct; foreign or
+			// polluted answers fall through to the remote DNS.
+			m{"address": domestic, "expectedIPs": []string{"geoip:cn"}},
 			remote,
 			domestic,
 		}

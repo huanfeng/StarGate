@@ -276,6 +276,8 @@ table inet pgm {
   - 停用/停止服务/卸载：先移除 nft 与路由规则，再停 Xray。
   - 系统重启：`pgm.service` 启动 → 拉起 Xray → 通过自检后加载规则（默认开机即不拦截，直到 Xray 就绪）。
 
+**规则模式的兜底规则与国内 DNS 优先（实测结论）**：规则模式最后一条必须是 IP 规则（`0.0.0.0/0, ::/0` → 代理），不能用 `network: tcp,udp`——后者在 Xray 路由第一轮就会命中，导致 `IPIfNonMatch` 永远不会解析域名，所有不在 `geosite:cn` 里的域名（例如 CDN 托管的国内站点 cdn.example.cn）都被送去代理。同时 DNS 里在 `geosite:cn` 之后加一条「国内 DNS + `expectedIPs: geoip:cn`」，未知域名先问国内 DNS，结果是大陆 IP 就直连，否则落到远程 DNS。网关模式开启嗅探后目标会变成域名，同样受益。解析失败的域名落到默认出站（第一个出站，即代理）。
+
 ### 8.1 IPv6（三种模式，设置项 `ipv6_mode`）
 
 - **ipv4（默认）**：不拦截 IPv6。Xray DNS 全局 `queryStrategy: UseIP`，远程（被代理域名）DNS 服务器单独 `UseIPv4`，被代理的域名不返回 AAAA，客户端只能经 IPv4（即经本机）访问；国内域名仍返回 AAAA，可走 IPv6 直连。前提：客户端 DNS 指向本机（DNS 劫持）或经本机。

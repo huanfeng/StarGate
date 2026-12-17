@@ -76,8 +76,11 @@ func TestBuildReality(t *testing.T) {
 	if in0["settings"].(map[string]any)["network"] != "tcp,udp" {
 		t.Fatal("udp should be on by default")
 	}
-	if fin := last(routingRules(c)); fin["outboundTag"] != NodeTag(n.ID) || fin["network"] != "tcp,udp" {
-		t.Fatalf("rule mode must end with a catch-all to the proxy: %v", fin)
+	// The catch-all must be an IP rule: a "network" rule would match in
+	// Xray's first pass and prevent IPIfNonMatch from resolving domains
+	// (CDN-hosted Chinese sites missing from geosite:cn would then be proxied).
+	if fin := last(routingRules(c)); fin["outboundTag"] != NodeTag(n.ID) || fin["network"] != nil || fin["ip"] == nil {
+		t.Fatalf("rule mode must end with an IP catch-all to the proxy: %v", fin)
 	}
 }
 
@@ -426,4 +429,29 @@ func TestTunGuardDirectUsesXrayDNS(t *testing.T) {
 		}
 	}
 	t.Fatal("no direct outbound")
+}
+
+// Domains missing from geosite:cn (CDN-hosted Chinese sites) must still be
+// resolved by the domestic DNS first, accepted only when the answer is a
+// mainland IP.
+func TestDomesticDNSFirstWithExpectedIPs(t *testing.T) {
+	n := mustNode(t, "trojan://pw@hk1.example.com:443#HK-1")
+	s := store.Defaults()
+	s.ActiveNode, s.ProxyMode = n.ID, store.ModeRule
+	c := compile(t, Input{Settings: s, Nodes: []*node.Node{n}})
+	servers := c["dns"].(map[string]any)["servers"].([]any)
+	for i, sv := range servers {
+		o, ok := sv.(map[string]any)
+		if !ok || o["expectedIPs"] == nil {
+			continue
+		}
+		if o["address"] != s.DNS || o["domains"] != nil {
+			t.Fatalf("expectedIPs server must be the domestic DNS for all domains: %v", o)
+		}
+		if next, _ := servers[i+1].(map[string]any); next != nil && next["address"] != s.RemoteDNS {
+			t.Fatalf("remote DNS must follow: %v", servers[i+1])
+		}
+		return
+	}
+	t.Fatalf("no domestic DNS server with expectedIPs: %v", servers)
 }
