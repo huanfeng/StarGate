@@ -402,6 +402,14 @@ func (s *Service) Pending() bool {
 	return !reflect.DeepEqual(s.plan(), s.plan0)
 }
 
+// RunningConfig returns the Xray configuration currently running (nil when
+// stopped). It contains node credentials: callers must redact it.
+func (s *Service) RunningConfig() []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]byte(nil), s.cfg...)
+}
+
 // Applied returns a copy of the data the running configuration was built
 // from, or nil when the proxy is not running.
 func (s *Service) Applied() *store.Data {

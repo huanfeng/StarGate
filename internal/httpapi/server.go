@@ -39,6 +39,8 @@ type Server struct {
 	AllowWeak bool
 	Secure    bool // set Secure on cookies (when served over HTTPS)
 
+	routes []string // registered patterns (for /api/spec)
+
 	refreshMu sync.Mutex
 	updateMu  sync.Mutex
 	jobs      jobs
@@ -102,11 +104,22 @@ func decode(r *http.Request, v any) error {
 // Handler builds the full router.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	api := func(pattern string, h handler) { mux.Handle(pattern, s.guard(s.json(h))) }
+	s.routes = nil
+	api := func(pattern string, h handler) {
+		s.routes = append(s.routes, pattern)
+		mux.Handle(pattern, s.guard(s.json(h)))
+	}
+	open := func(pattern string, h http.Handler) {
+		s.routes = append(s.routes, pattern)
+		mux.Handle(pattern, h)
+	}
 
-	mux.Handle("POST /api/auth/login", s.csrf(s.json(s.login)))
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
-	mux.HandleFunc("GET /api/auth/auto", s.autoLogin)
+	open("POST /api/auth/login", s.csrf(s.json(s.login)))
+	open("GET /healthz", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
+	open("GET /api/auth/auto", http.HandlerFunc(s.autoLogin))
+	open("GET /api/guide", http.HandlerFunc(s.guide))
+	open("GET /api/spec", http.HandlerFunc(s.spec))
+	api("GET /api/diagnose", s.diagnose)
 	api("POST /api/auth/logout", s.logout)
 	api("GET /api/auth/me", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var u string
@@ -188,7 +201,7 @@ func (s *Server) Handler() http.Handler {
 	api("DELETE /api/connections", s.clearConns)
 	api("PUT /api/tun", s.setTun)
 	api("POST /api/system/elevate", s.elevate)
-	mux.Handle("GET /api/logs/stream", s.guard(http.HandlerFunc(s.logStream)))
+	open("GET /api/logs/stream", s.guard(http.HandlerFunc(s.logStream)))
 	mux.Handle("/", s.spa())
 	return secureHeaders(mux)
 }

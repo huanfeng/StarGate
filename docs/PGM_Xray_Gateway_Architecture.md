@@ -321,6 +321,10 @@ table inet pgm {
 - **按应用分流**：规则新增 `process`（进程名或路径），编译为 Xray 路由 `process` 条件；仅客户端模式可用，匹配本机发起的连接（Windows 实测经 HTTP 入站可匹配 `curl.exe`，`curl` 不带后缀也可）。
 - **连接断开**：Xray 没有按连接断开的接口；要中断现有连接只能重启 Xray（仪表盘「重启」）。
 
+### 8.6 自描述接口（给无源码环境下的运维/AI）
+
+服务自己提供使用说明，不依赖源码：`GET /api/guide`（内嵌的 Markdown：概念、配置流程、分流模型、排障手册、已知坑、安全红线，源文件 `internal/httpapi/guide.md`，也可 `pgm guide` 打印）、`GET /api/spec`（机器可读的接口清单：方法、路径、是否需登录、用途、请求/返回、`effect` = read/staged/now/action；清单由实际注册的路由生成，`TestEveryRouteIsDocumented` 保证新增路由必须补文档）、`GET /api/diagnose`（登录后可用的脱敏诊断包：状态、设置、规则、实际运行的路由与 DNS、检查结果、最近问题日志；单元测试保证不含节点地址/密码/订阅令牌/入站密码）。前两者无需登录。后续计划：限权 Bearer 令牌、`POST /api/trace`（真实请求并返回命中出口与 DNS）、配置预览与带自动回滚的安全应用、变更日志。
+
 ## 9. Web UI（复用 StarBox）
 
 ### 9.1 与 StarBox 的一致性要求

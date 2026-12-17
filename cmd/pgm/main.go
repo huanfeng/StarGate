@@ -37,6 +37,7 @@ const usage = `pgm - Proxy Gateway Manager (Xray)
   user set <用户名>        设置管理员用户名与密码(密码取自 $PGM_NEW_PASSWORD 或标准输入)
   reset-password           生成随机强密码并打印(只显示一次)
   version                  显示版本
+  guide                    打印使用说明(也可 GET /api/guide、/api/spec、/api/diagnose)
   run                      前台运行: 启动 xray,就绪后加载拦截规则,退出时清理
   status                   显示状态
   node import <链接...>    导入分享链接
@@ -126,6 +127,9 @@ func dispatch(dataPath string, args []string) error {
 		return cmdClient(st)
 	case "version":
 		fmt.Println(version.Version)
+		return nil
+	case "guide":
+		fmt.Print(httpapi.Guide())
 		return nil
 	case "user":
 		if len(args) == 3 && args[1] == "set" {
