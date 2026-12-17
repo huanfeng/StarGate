@@ -539,9 +539,22 @@ func (c *compiler) dns() m {
 			// only if it is a mainland IP. Domains missing from geosite:cn
 			// (CDN-hosted Chinese sites) then still go direct; foreign or
 			// polluted answers fall through to the remote DNS.
-			m{"address": domestic, "expectedIPs": []string{"geoip:cn"}},
+			m{"address": domestic, "expectedIPs": []string{"geoip:cn", "geoip:private"}},
 			remote,
 			domestic,
+		}
+	}
+	// Domains of user rules that go direct are resolved by the domestic /
+	// LAN DNS (so internal names work), ahead of everything else.
+	if s.ProxyMode != store.ModeDirect {
+		var dd []string
+		for _, ur := range c.in.Rules {
+			if ur.Enabled && ur.Target == store.TargetDirect {
+				dd = append(dd, ur.Domains...)
+			}
+		}
+		if len(dd) > 0 {
+			servers = append([]any{m{"address": domestic, "domains": dd, "skipFallback": true}}, servers...)
 		}
 	}
 	if c.in.Settings.IPv6Mode != "off" {

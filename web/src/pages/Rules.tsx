@@ -25,6 +25,7 @@ const PRESETS: { label: string; rule: Omit<RuleItem, 'enabled'> }[] = [
   { label: 'Telegram 走代理', rule: { name: 'Telegram', domains: ['geosite:telegram'], ips: ['geoip:telegram'], target: 'proxy' } },
   { label: 'Netflix 走代理', rule: { name: 'Netflix', domains: ['geosite:netflix'], target: 'proxy' } },
   { label: 'YouTube / Google 走代理', rule: { name: 'Google', domains: ['geosite:google', 'geosite:youtube'], target: 'proxy' } },
+  { label: '内网域名直连(把域名改成你自己的)', rule: { name: '内网域名直连', domains: ['domain:example.lan'], target: 'direct' } },
   { label: 'Apple 国内服务直连', rule: { name: 'Apple 直连', domains: ['geosite:apple-cn'], target: 'direct' } },
   { label: '微软国内服务直连', rule: { name: '微软直连', domains: ['geosite:microsoft@cn'], target: 'direct' } },
   { label: '游戏平台下载直连', rule: { name: '游戏下载直连', domains: ['geosite:category-games@cn'], target: 'direct' } },
@@ -295,7 +296,7 @@ export default function Rules() {
           <Field
             label="域名"
             className="md:col-span-2"
-            hint="每行一个:geosite:netflix、domain:example.com(含子域名)、full:a.example.com、keyword:google、regexp:正则,或直接写域名"
+            hint="每行一个:geosite:netflix、domain:example.com(含子域名)、full:a.example.com、keyword:google、regexp:正则,或直接写域名。出口为「直连」的规则,这些域名也会用「国内 DNS」解析(内网域名请把国内 DNS 设为能解析它们的路由器/内网 DNS)"
           >
             <Textarea rows={4} value={form.domains} onChange={(e) => setForm({ ...form, domains: e.target.value })} spellCheck={false} />
           </Field>

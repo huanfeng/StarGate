@@ -455,3 +455,22 @@ func TestDomesticDNSFirstWithExpectedIPs(t *testing.T) {
 	}
 	t.Fatalf("no domestic DNS server with expectedIPs: %v", servers)
 }
+
+// A rule that sends domains direct must also make them resolve through the
+// domestic/LAN DNS (internal names are unknown to the remote DNS).
+func TestDirectRuleDomainsUseDomesticDNS(t *testing.T) {
+	n := mustNode(t, "trojan://pw@hk1.example.com:443#HK-1")
+	s := store.Defaults()
+	s.ActiveNode, s.ProxyMode, s.DNS = n.ID, store.ModeRule, "192.168.1.1"
+	rules := []*store.Rule{
+		{ID: "a", Name: "intranet", Enabled: true, Domains: []string{"domain:home.example.com", "full:nas.lan"}, Target: "direct"},
+		{ID: "b", Name: "off", Enabled: false, Domains: []string{"domain:disabled.example"}, Target: "direct"},
+		{ID: "c", Name: "proxy", Enabled: true, Domains: []string{"domain:proxied.example"}, Target: "proxy"},
+	}
+	c := compile(t, Input{Settings: s, Nodes: []*node.Node{n}, Rules: rules})
+	first := c["dns"].(map[string]any)["servers"].([]any)[0].(map[string]any)
+	doms, _ := first["domains"].([]any)
+	if first["address"] != "192.168.1.1" || len(doms) != 2 || doms[0] != "domain:home.example.com" || doms[1] != "full:nas.lan" {
+		t.Fatalf("first DNS server: %v", first)
+	}
+}
