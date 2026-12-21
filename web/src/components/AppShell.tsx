@@ -1,31 +1,7 @@
-import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  Activity,
-  BarChart3,
-  Boxes,
-  Cable,
-  Check,
-  CircleAlert,
-  Gauge,
-  LogOut,
-  Menu,
-  MonitorSmartphone,
-  Route,
-  ScrollText,
-  Server,
-  Settings,
-  Undo2,
-} from 'lucide-react'
+import { Activity, BarChart3, Boxes, Cable, Check, CircleAlert, Gauge, MonitorSmartphone, Route, ScrollText, Server, Settings, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { AccentPicker } from '../shared/AccentPicker'
-import { MobileDrawer } from '../shared/MobileDrawer'
-import { ThemeToggle } from '../shared/ThemeToggle'
-import { TopBarContext } from '../shared/TopBar'
-import { Button } from '../shared/ui/button'
-import { cn } from '../shared/lib/cn'
-import { useConfirm } from '../shared/ui/confirm'
+import { AppShell as StarAppShell, Button, SidebarAccount, useConfirm } from '@star/ui'
 import { api, type ChangesData, type MutateResp, type StatusData } from '../lib/api'
 import { onError } from '../lib/notify'
 import { Logo } from './Logo'
@@ -58,67 +34,6 @@ const navGroups: { title?: string; items: NavEntry[] }[] = [
     ],
   },
 ]
-
-function Sidebar({ username, onNavigate }: { username: string; onNavigate?: () => void }) {
-  const { confirm: ask, confirmNode } = useConfirm()
-  const status = useQuery({ queryKey: ['status'], queryFn: () => api<StatusData>('/api/status') })
-  const client = status.data?.run_mode === 'client'
-  // 桌面客户端没有账号,不显示账号/退出登录
-  const info = useQuery({ queryKey: ['auth-info'], queryFn: () => api<{ desktop: boolean }>('/api/auth/info'), staleTime: Infinity })
-  const desktop = !!info.data?.desktop
-  const logout = useMutation({
-    mutationFn: () => api('/api/auth/logout', { method: 'POST' }),
-    // 整页刷新回到登录页,同时清掉所有缓存的数据
-    onSettled: () => window.location.replace('/'),
-  })
-  const onLogout = async () => {
-    if (await ask({ title: '退出登录', body: '确定退出当前账号吗?代理会继续运行。', confirmLabel: '退出' })) logout.mutate()
-  }
-  return (
-    <div className="flex h-full flex-col">
-      <div className="px-3 pb-4 pt-1">
-        <Logo />
-      </div>
-      <nav className="grid gap-1">
-        {navGroups.map((g, gi) => {
-          const items = g.items.filter((i) => !(client && i.gatewayOnly))
-          if (items.length === 0) return null
-          return (
-            <div key={gi} className="grid gap-1">
-              {g.title && <div className="px-3 pb-1 pt-4 text-xs font-medium text-muted">{g.title}</div>}
-              {items.map((i) => (
-                <NavLink
-                  key={i.to}
-                  to={i.to}
-                  end={i.end}
-                  onClick={onNavigate}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors',
-                      isActive ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-surface-hover hover:text-text',
-                    )
-                  }
-                >
-                  <i.icon className="size-[18px]" />
-                  {i.label}
-                </NavLink>
-              ))}
-            </div>
-          )
-        })}
-      </nav>
-      {!desktop && (
-        <div className="mt-auto flex items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2">
-          <span className="truncate text-sm">{username}</span>
-          <Button variant="ghost" size="icon" aria-label="退出登录" tooltip="退出登录" loading={logout.isPending} onClick={onLogout}>
-            <LogOut className="size-4" />
-          </Button>
-        </div>
-      )}
-      {confirmNode}
-    </div>
-  )
-}
 
 /** 配置已保存但尚未应用到运行中的代理时,顶部显示提示条 */
 function PendingBar() {
@@ -171,49 +86,26 @@ function PendingBar() {
 }
 
 export function AppShell({ username }: { username: string }) {
-  const location = useLocation()
-  const [titleEl, setTitleEl] = useState<HTMLElement | null>(null)
-  const [actionsEl, setActionsEl] = useState<HTMLElement | null>(null)
-  const [drawer, setDrawer] = useState(false)
-  useEffect(() => setDrawer(false), [location.pathname])
+  const status = useQuery({ queryKey: ['status'], queryFn: () => api<StatusData>('/api/status') })
+  const client = status.data?.run_mode === 'client'
+  // 桌面客户端没有账号,不显示账号/退出登录
+  const info = useQuery({ queryKey: ['auth-info'], queryFn: () => api<{ desktop: boolean }>('/api/auth/info'), staleTime: Infinity })
+  const logout = useMutation({
+    mutationFn: () => api('/api/auth/logout', { method: 'POST' }),
+    // 整页刷新回到登录页,同时清掉所有缓存的数据
+    onSettled: () => window.location.replace('/'),
+  })
+  const nav = navGroups.map((g) => ({ title: g.title, items: g.items.filter((i) => !(client && i.gatewayOnly)) }))
   return (
-    <TopBarContext.Provider value={{ title: titleEl, actions: actionsEl }}>
-      <div className="flex h-dvh">
-        <aside className="theme-fade hidden w-60 shrink-0 border-r border-border bg-surface px-3 py-4 md:block">
-          <Sidebar username={username} />
-        </aside>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="glass theme-fade flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-2 sm:px-4 md:px-6">
-            <div className="flex shrink-0 items-center gap-1 md:hidden">
-              <Button variant="ghost" size="icon" aria-label="打开菜单" onClick={() => setDrawer(true)}>
-                <Menu className="size-5" />
-              </Button>
-            </div>
-            <div ref={setTitleEl} className="min-w-[5rem] flex-1 max-md:truncate md:min-w-0" />
-            <div className="flex min-w-0 shrink items-center gap-1">
-              <div ref={setActionsEl} className="flex min-w-0 shrink items-center gap-2" />
-              <div className="hidden items-center gap-1 md:flex">
-                <AccentPicker />
-                <ThemeToggle />
-              </div>
-            </div>
-          </header>
-          <PendingBar />
-          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <Outlet />
-          </main>
-        </div>
-        <MobileDrawer open={drawer} onOpenChange={setDrawer}>
-          <Sidebar username={username} onNavigate={() => setDrawer(false)} />
-          <div className="mt-2 flex items-center justify-between rounded-xl px-1">
-            <span className="px-2 text-xs text-muted">外观</span>
-            <div className="flex items-center gap-1">
-              <AccentPicker />
-              <ThemeToggle />
-            </div>
-          </div>
-        </MobileDrawer>
-      </div>
-    </TopBarContext.Provider>
+    <StarAppShell
+      brand={<Logo />}
+      nav={nav}
+      banner={<PendingBar />}
+      sidebarFooter={
+        info.data && !info.data.desktop ? (
+          <SidebarAccount username={username} onLogout={() => logout.mutate()} pending={logout.isPending} confirmBody="确定退出当前账号吗?代理会继续运行。" />
+        ) : undefined
+      }
+    />
   )
 }

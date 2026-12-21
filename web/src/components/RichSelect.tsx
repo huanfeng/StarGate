@@ -1,9 +1,7 @@
 import * as S from '@radix-ui/react-select'
 import { Check, ChevronDown } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { inputClass } from '../shared/ui/input'
-import { cn } from '../shared/lib/cn'
-
+import { inputClass, cn } from '@star/ui'
 export interface RichOption {
   value: string
   /** 选项里和选中后显示的内容(可以带徽章) */
@@ -14,7 +12,7 @@ export interface RichOption {
 }
 
 /**
- * 和 shared 的 Select 一样,但选项可以是徽章等富内容(shared 的只能放字符串)。
+ * 和 @star/ui 的 Select 一样,但选项可以是徽章等富内容(那个只能放字符串)。
  * 长列表限制在屏幕内可滚动(见 app.css)。
  */
 export function RichSelect({

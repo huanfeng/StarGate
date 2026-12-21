@@ -28,6 +28,11 @@ fmt:
 	$(DOCKER_GO) gofmt -w .
 
 # 构建前端到 internal/httpapi/static(通过 node 容器)
-.PHONY: web
-web:
-	docker run --rm -v $(CURDIR):/src -e HOME=/tmp --user $(shell id -u):$(shell id -g) node:22-alpine sh /src/scripts/web-build.sh
+# 前端依赖 @star/ui 来自 GitHub(github:huanfeng/starui#tag);仓库为私有时用本机 gh 的令牌拉取,
+# 令牌只经环境变量传入容器(GH_TOKEN),不写入文件,也不会出现在 make 的命令回显里。
+WEB_IMAGE ?= pgm-web-build
+.PHONY: web web-image
+web-image:
+	@docker image inspect $(WEB_IMAGE) >/dev/null 2>&1 || printf 'FROM node:22-alpine\nRUN apk add --no-cache git && npm i -g pnpm\n' | docker build -q -t $(WEB_IMAGE) - >/dev/null
+web: web-image
+	GH_TOKEN=$${GH_TOKEN:-$$(gh auth token 2>/dev/null)} docker run --rm -v $(CURDIR):/src -e HOME=/tmp -e GH_TOKEN --user $(shell id -u):$(shell id -g) $(WEB_IMAGE) sh /src/scripts/web-build.sh

@@ -1,5 +1,4 @@
-import { cn } from '../shared/lib/cn'
-
+import { cn } from '@star/ui'
 /** 分段切换(标签页 / 模式选择) */
 export function Segmented<T extends string>({
   value,

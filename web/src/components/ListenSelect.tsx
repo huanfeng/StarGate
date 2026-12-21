@@ -1,12 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Badge } from '../shared/ui/badge'
-import { Button } from '../shared/ui/button'
-import { Input } from '../shared/ui/input'
-import { Popover } from '../shared/ui/popover'
-import { inputClass } from '../shared/ui/input'
-import { cn } from '../shared/lib/cn'
+import { Badge, Button, Input, Popover, inputClass, cn } from '@star/ui'
 import { api } from '../lib/api'
 
 interface NetAddr {

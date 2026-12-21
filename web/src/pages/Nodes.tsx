@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router-dom'
 import { Segmented } from '../components/Segmented'
-import { TopBar } from '../shared/TopBar'
+import { TopBar } from '@star/ui'
 import { GroupsTab } from './nodes/GroupsTab'
 import { NodesTab } from './nodes/NodesTab'
 import { SubsTab } from './nodes/SubsTab'

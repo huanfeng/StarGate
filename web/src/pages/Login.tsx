@@ -1,9 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Logo } from '../components/Logo'
-import { Button } from '../shared/ui/button'
-import { Field } from '../shared/ui/label'
-import { Input } from '../shared/ui/input'
+import { Button, Field, Input } from '@star/ui'
 import { api } from '../lib/api'
 
 /** 桌面客户端没有账号密码:会话失效时提示从托盘重新进入 */

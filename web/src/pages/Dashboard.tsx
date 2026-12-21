@@ -5,12 +5,7 @@ import { toast } from 'sonner'
 import { Link } from 'react-router-dom'
 import { StatusDot } from '../components/StatusDot'
 import { Segmented } from '../components/Segmented'
-import { Badge } from '../shared/ui/badge'
-import { Button } from '../shared/ui/button'
-import { Card } from '../shared/ui/card'
-import { Select } from '../shared/ui/select'
-import { Switch } from '../shared/ui/switch'
-import { TopBar } from '../shared/TopBar'
+import { Badge, Button, Card, Select, Switch, TopBar } from '@star/ui'
 import {
   api,
   formatBytes,

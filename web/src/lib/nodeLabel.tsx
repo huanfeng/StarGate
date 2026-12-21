@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { Badge } from '../shared/ui/badge'
+import { Badge } from '@star/ui'
 import { api, type NodeItem, type SubItem } from './api'
 
 type N = Pick<NodeItem, 'id' | 'name' | 'subscription_id' | 'address' | 'port'> & { protocol?: string }
@@ -57,5 +57,5 @@ export function useNodeRich() {
   }
 }
 
-/** 节点选择器触发器:允许长名称换行显示完整(shared 的 Select 用) */
+/** 节点选择器触发器:允许长名称换行显示完整(@star/ui 的 Select 用) */
 export const NODE_SELECT_CLASS = 'h-auto min-h-9 py-1.5 [&>span:first-child]:whitespace-normal [&>span:first-child]:break-all'
