@@ -84,6 +84,7 @@ jobs:
             tar -C dist -czf "dist/$name.tar.gz" "$name"
           done
 
+          cp scripts/get.sh dist/get.sh
           (cd dist && sha256sum *.zip *.tar.gz > SHA256SUMS)
           ls -la dist
 
@@ -94,6 +95,7 @@ jobs:
             dist/*.zip
             dist/*.tar.gz
             dist/SHA256SUMS
+            dist/get.sh
           generate_release_notes: true
 
   # Tell the scoop bucket to refresh its manifest; it downloads the asset and hashes it itself.

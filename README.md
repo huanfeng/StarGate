@@ -8,6 +8,20 @@ StarGate 是 Star 系列中的代理网关:基于 Xray,Linux 上作为透明代�
 - Web 界面(React,沿用 StarBox 的 UI):仪表盘、节点与订阅、日志、设置(含账号)。
 - `scripts/install.sh` / `uninstall.sh`、systemd 单元、`stargate doctor` 风格的环境检查(Web 仪表盘中运行)。
 
+## 安装
+
+**Linux 网关**(amd64/arm64,需 root,依赖 `nft`、`ip`、`unzip`、`curl`):
+
+    curl -fsSL https://github.com/huanfeng/StarGate/releases/latest/download/get.sh | sudo sh
+    # 指定版本: ... | sudo sh -s -- --version 0.1.0
+    # GitHub 访问慢时加镜像前缀: STARGATE_MIRROR=https://<镜像>/ sudo -E sh get.sh
+
+脚本会校验 sha256、安装 stargate 与 Xray/geodata、启用 systemd 服务。重复运行即升级(会重启服务,期间代理短暂中断)。容器(LXC)里需在宿主机先加载 `nft_tproxy nft_socket`。
+
+**卸载**:`sudo stargate-uninstall`(保留数据)或 `sudo stargate-uninstall --purge`(同时删除数据与 Xray)。卸载前先把客户端的网关/DHCP 改回主路由。
+
+**Windows**:`scoop bucket add huanfeng https://github.com/huanfeng/scoop-bucket && scoop install stargate`,或从 Release 下载 zip 解压;卸载用 `scoop uninstall stargate` 或直接删除目录。
+
 ## Windows 客户端
 
 `make windows` 生成 `dist/stargate-*-windows-amd64.zip`(托盘 + Web 配置,系统代理 / TUN,对标 v2rayN),说明见 [packaging/windows/README.txt](packaging/windows/README.txt) 与架构文档 §8.2–8.4。

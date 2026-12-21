@@ -24,11 +24,16 @@ case "$(uname -m)" in
   *) echo "不支持的架构: $(uname -m)" >&2; exit 1 ;;
 esac
 
-need() { command -v "$1" >/dev/null 2>&1 || { echo "缺少依赖: $1 (apt install $2)" >&2; exit 1; }; }
-need nft nftables
-need ip iproute2
-need unzip unzip
-need curl curl
+missing=""
+for pair in nft:nftables ip:iproute2 unzip:unzip curl:curl; do
+  command -v "${pair%%:*}" >/dev/null 2>&1 || missing="$missing ${pair##*:}"
+done
+if [ -n "$missing" ]; then
+  echo "缺少依赖:$missing" >&2
+  echo "  Debian/Ubuntu: apt install$missing" >&2
+  echo "  Alpine: apk add$missing    RHEL/Fedora: dnf install$missing" >&2
+  exit 1
+fi
 
 XRAY_BASE=${STARGATE_XRAY_BASE:-https://github.com/XTLS/Xray-core/releases/latest/download}
 GEO_BASE=${STARGATE_GEO_BASE:-https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download}
@@ -37,6 +42,10 @@ trap 'rm -rf "$tmp"' EXIT
 
 echo "==> 安装 stargate"
 install -m 0755 "$STARGATE_SRC" /usr/local/bin/stargate
+# 留一份卸载脚本,安装包删除后仍可 sudo stargate-uninstall
+if [ -f "$here/uninstall.sh" ]; then
+  install -m 0755 "$here/uninstall.sh" /usr/local/sbin/stargate-uninstall
+fi
 mkdir -p /etc/stargate /var/lib/stargate /opt/stargate/xray
 chmod 0750 /var/lib/stargate
 
@@ -84,8 +93,19 @@ if [ ! -f /etc/stargate/stargate.env ]; then
 ENV
   chmod 0600 /etc/stargate/stargate.env
 fi
+# TPROXY 需要内核模块。容器(LXC)里加载不了,须在宿主机加载。
+if modprobe nft_tproxy 2>/dev/null; then
+  modprobe nft_socket 2>/dev/null || true
+  mkdir -p /etc/modules-load.d
+  printf 'nft_tproxy\nnft_socket\n' > /etc/modules-load.d/stargate.conf
+else
+  echo "警告: 无法加载 nft_tproxy。物理机/虚拟机请检查内核是否带 nft_tproxy;" >&2
+  echo "      LXC 容器需在宿主机执行 modprobe nft_tproxy nft_socket 并写入 /etc/modules-load.d/。" >&2
+fi
 systemctl daemon-reload
-systemctl enable --now stargate.service
+systemctl enable stargate.service
+# 升级时服务已在运行,必须 restart 才会用上新二进制(enable --now 不会)
+systemctl restart stargate.service
 sleep 1
 
 echo
@@ -93,4 +113,4 @@ echo "安装完成。Web 管理界面: http://<本机IP>:8080"
 echo "首次启动的随机初始密码(仅显示一次):"
 echo "    journalctl -u stargate | grep 初始密码"
 echo "透明代理默认未启用;在 Web 中添加订阅、选择节点后再打开开关。"
-echo "客户端需将默认网关指向本机才会经过 StarGate。卸载: sh scripts/uninstall.sh [--purge]"
+echo "客户端需将默认网关指向本机才会经过 StarGate。卸载: sudo stargate-uninstall [--purge]"
