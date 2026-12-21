@@ -1,0 +1,146 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build and release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # The tag must match VERSION; the tag name goes through env, never into the script body.
+      - name: Check tag matches VERSION
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag="${TAG#v}"
+          if ! [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tag ($tag) is not v<major>.<minor>.<patch>"
+            exit 1
+          fi
+          file=$(tr -d '[:space:]' < VERSION)
+          if [ "$tag" != "$file" ]; then
+            echo "::error::tag ($tag) differs from VERSION ($file): update VERSION first, then tag"
+            exit 1
+          fi
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build web (needed by go:embed)
+        working-directory: web
+        run: |
+          npm i -g pnpm
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm build
+
+      - name: Test
+        run: go test ./...
+
+      - name: Package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          LDFLAGS="-s -w -X stargate/internal/version.Version=$VERSION"
+          mkdir -p dist
+
+          # Windows: no top-level directory in the zip (scoop extracts straight into the app dir)
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
+            -ldflags "$LDFLAGS -H=windowsgui" -o dist/win/stargate.exe ./cmd/stargate
+          cp packaging/windows/README.txt dist/win/
+          (cd dist/win && zip -q "../stargate-$VERSION-windows-x86_64.zip" stargate.exe README.txt)
+
+          # Linux: stargate + install script + systemd unit
+          for arch in amd64 arm64; do
+            name="stargate-$VERSION-linux-$arch"
+            d="dist/$name"
+            mkdir -p "$d/bin" "$d/scripts" "$d/packaging/systemd"
+            GOOS=linux GOARCH=$arch CGO_ENABLED=0 go build -trimpath \
+              -ldflags "$LDFLAGS" -o "$d/bin/stargate" ./cmd/stargate
+            cp scripts/install.sh scripts/uninstall.sh "$d/scripts/"
+            cp packaging/systemd/stargate.service "$d/packaging/systemd/"
+            cp README.md LICENSE "$d/"
+            tar -C dist -czf "dist/$name.tar.gz" "$name"
+          done
+
+          (cd dist && sha256sum *.zip *.tar.gz > SHA256SUMS)
+          ls -la dist
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/SHA256SUMS
+          generate_release_notes: true
+
+  # Tell the scoop bucket to refresh its manifest; it downloads the asset and hashes it itself.
+  notify-scoop-bucket:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scoop.json
+          sparse-checkout-cone-mode: false
+
+      - name: Send repository_dispatch to scoop-bucket
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          REPO: ${{ github.repository }}
+          TOKEN: ${{ secrets.SCOOP_BUCKET_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          APP=$(jq -er '.name' .github/scoop.json)
+          BIN=$(jq -er '.bin' .github/scoop.json)
+          DESCRIPTION=$(jq -er '.description' .github/scoop.json)
+          HOMEPAGE=$(jq -er '.homepage' .github/scoop.json)
+          LICENSE=$(jq -er '.license' .github/scoop.json)
+
+          if ! [[ "$APP" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "::error::scoop.json name must be lowercase letters, digits and hyphens: $APP"
+            exit 1
+          fi
+          if [ -z "$TOKEN" ]; then
+            echo "::error::secret SCOOP_BUCKET_GITHUB_TOKEN is not set (PAT with contents:write on huanfeng/scoop-bucket)"
+            exit 1
+          fi
+
+          ASSET_NAME="$APP-$VERSION-windows-x86_64.zip"
+          curl -fsSL \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $TOKEN" \
+            "https://api.github.com/repos/huanfeng/scoop-bucket/dispatches" \
+            -d "$(jq -n \
+              --arg app "$APP" --arg repo "$REPO" --arg version "$VERSION" \
+              --arg asset_name "$ASSET_NAME" --arg bin "$BIN" \
+              --arg description "$DESCRIPTION" --arg homepage "$HOMEPAGE" --arg license "$LICENSE" \
+              '{event_type: "update-scoop-manifest",
+                client_payload: {app: $app, repo: $repo, version: $version,
+                  asset_name: $asset_name, bin: $bin, description: $description,
+                  homepage: $homepage, license: $license}}')"

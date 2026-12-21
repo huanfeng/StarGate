@@ -1,0 +1,7 @@
+{
+  "name": "stargate",
+  "bin": "stargate.exe",
+  "description": "Transparent proxy gateway manager with a web UI, Xray-based, for home networks",
+  "homepage": "https://github.com/huanfeng/StarGate",
+  "license": "MIT"
+}
