@@ -17,11 +17,7 @@ jobs:
           node-version: 22
       - name: Build web
         working-directory: web
-        env:
-          # @star/ui 来自私有仓库 huanfeng/starui 时需要:对它有只读权限的令牌。starui 公开后可删除
-          GH_TOKEN: ${{ secrets.STARUI_TOKEN }}
         run: |
-          if [ -n "$GH_TOKEN" ]; then git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"; fi
           npm i -g pnpm
           pnpm install --frozen-lockfile
           pnpm test
