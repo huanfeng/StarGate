@@ -112,7 +112,7 @@ jobs:
         env:
           VERSION: ${{ needs.release.outputs.version }}
           REPO: ${{ github.repository }}
-          TOKEN: ${{ secrets.SCOOP_BUCKET_GITHUB_TOKEN }}
+          TOKEN: ${{ secrets.SCOOP_BUCKET_GITHUB_TOKEN || secrets.SCOOP_TOKEN }}
         run: |
           set -euo pipefail
           APP=$(jq -er '.name' .github/scoop.json)
@@ -126,7 +126,7 @@ jobs:
             exit 1
           fi
           if [ -z "$TOKEN" ]; then
-            echo "::error::secret SCOOP_BUCKET_GITHUB_TOKEN is not set (PAT with contents:write on huanfeng/scoop-bucket)"
+            echo "::error::secret SCOOP_BUCKET_GITHUB_TOKEN or SCOOP_TOKEN is not set (PAT with contents:write on huanfeng/scoop-bucket)"
             exit 1
           fi
 
