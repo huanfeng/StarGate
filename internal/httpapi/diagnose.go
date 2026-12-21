@@ -73,7 +73,7 @@ func (s *Server) diagnose(w http.ResponseWriter, r *http.Request) (any, error) {
 		ins := []map[string]any{}
 		for _, ib := range d.Inbounds {
 			ins = append(ins, map[string]any{"id": ib.ID, "name": ib.Name, "enabled": ib.Enabled, "protocol": ib.Protocol,
-				"listen": ib.Listen, "port": ib.Port, "target": ib.Target, "auth": ib.User != ""})
+				"listen": ib.Addrs(), "port": ib.Port, "target": ib.Target, "auth": ib.User != ""})
 		}
 		out["inbounds"] = ins
 		out["device_count"] = len(d.Devices)

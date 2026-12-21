@@ -439,6 +439,9 @@ func cmdServe(st *store.Store) error {
 	go func() { errc <- hs.ListenAndServe() }()
 	go srv.AutoRefresh(ctx)
 	go svc.Maintain(ctx)
+	svc.Notify.Boot(time.Now())
+	go svc.Notify.Run(ctx)
+	defer svc.Notify.Shutdown()
 	fmt.Fprintf(os.Stderr, "[pgm] Web 管理界面: http://%s (版本 %s)\n", listen, version.Version)
 
 	if st.D.Settings.Enabled {

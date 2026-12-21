@@ -17,6 +17,9 @@ import { cn } from '../shared/lib/cn'
 import { Segmented } from '../components/Segmented'
 import { api, MODE_HINT, MODE_LABEL, type GroupItem, type MutateResp, type NodeItem, type ProxyMode, type RuleItem, type StatusData } from '../lib/api'
 import { notifySaved, onError } from '../lib/notify'
+import { useDirty } from '../lib/useDirty'
+import { RichSelect, type RichOption } from '../components/RichSelect'
+import { useNodeLabel, useNodeRich } from '../lib/nodeLabel'
 
 /** 常用规则预设 */
 const PRESETS: { label: string; rule: Omit<RuleItem, 'enabled'> }[] = [
@@ -52,17 +55,38 @@ const lines = (s: string) =>
 function useTargets() {
   const nodes = useQuery({ queryKey: ['nodes'], queryFn: () => api<NodeItem[]>('/api/nodes') })
   const groups = useQuery({ queryKey: ['groups'], queryFn: () => api<GroupItem[]>('/api/groups') })
+  const nl = useNodeLabel()
+  const rich = useNodeRich()
   return useMemo(() => {
-    const opts = [
-      { value: 'proxy', label: '代理(全局出口)' },
-      { value: 'direct', label: '直连' },
-      { value: 'block', label: '阻断' },
-      ...(groups.data ?? []).map((g) => ({ value: `group:${g.id}`, label: `节点组 · ${g.name}` })),
-      ...(nodes.data ?? []).map((n) => ({ value: `node:${n.id}`, label: `节点 · ${n.name}` })),
+    const opts: RichOption[] = [
+      { value: 'proxy', label: '代理(全局出口)', text: '代理(全局出口)' },
+      { value: 'direct', label: '直连', text: '直连' },
+      { value: 'block', label: '阻断', text: '阻断' },
+      ...(groups.data ?? []).map((g) => ({
+        value: `group:${g.id}`,
+        label: (
+          <span className="inline-flex items-center gap-1.5">
+            <Badge tone="accent">节点组</Badge>
+            {g.name}
+          </span>
+        ),
+        text: `[节点组] ${g.name}`,
+      })),
+      ...(nodes.data ?? []).map((n) => ({
+        value: `node:${n.id}`,
+        label: (
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <Badge>节点</Badge>
+            {rich(n, true)}
+          </span>
+        ),
+        text: `[节点] ${nl(n)}`,
+      })),
     ]
-    const label = (t: string) => opts.find((o) => o.value === t)?.label ?? t
+    const label = (t: string) => opts.find((o) => o.value === t)?.text ?? t
     return { opts, label }
-  }, [nodes.data, groups.data])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nodes.data, groups.data, nl, rich])
 }
 
 function targetTone(t: string): 'success' | 'danger' | 'accent' | 'neutral' {
@@ -88,7 +112,7 @@ function ModeCard() {
   const status = useQuery({ queryKey: ['status'], queryFn: () => api<StatusData>('/api/status') })
   const setMode = useMutation({
     mutationFn: (mode: ProxyMode) => api<MutateResp>('/api/mode', { method: 'PUT', body: { mode } }),
-    onSuccess: (r, m) => notifySaved(r, `已切换为「${MODE_LABEL[m]}」`),
+    onSuccess: (r, m) => notifySaved(r, `代理模式已改为「${MODE_LABEL[m]}」`),
     onError,
     onSettled: () => qc.invalidateQueries({ queryKey: ['status'] }),
   })
@@ -125,6 +149,7 @@ export default function Rules() {
   const client = st.data?.run_mode === 'client'
   const [dlg, setDlg] = useState<{ open: boolean; index?: number }>({ open: false })
   const [form, setForm] = useState<Form>(toForm())
+  const dirty = useDirty(form, dlg.open)
   const list = rules.data ?? []
 
   const put = useMutation({
@@ -277,7 +302,7 @@ export default function Rules() {
         onOpenChange={(open) => setDlg((d) => ({ ...d, open }))}
         title={dlg.index !== undefined ? '编辑规则' : '添加规则'}
         description="各条件之间是「并且」关系;同一条件内的多项是「或」关系。"
-        dirty={!!form.name}
+        dirty={dirty}
         busy={put.isPending}
         className="max-w-2xl"
         footer={
@@ -291,7 +316,7 @@ export default function Rules() {
             <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </Field>
           <Field label="出口">
-            <Select value={form.target} onValueChange={(v) => setForm({ ...form, target: v })} options={opts} />
+            <RichSelect value={form.target} onValueChange={(v) => setForm({ ...form, target: v })} options={opts} />
           </Field>
           <Field
             label="域名"

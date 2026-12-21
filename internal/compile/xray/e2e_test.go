@@ -308,9 +308,10 @@ func TestE2EFullConfigValid(t *testing.T) {
 		s.APIPort, s.HelperPort, s.TProxyPort, s.DNSPort = freePort(t), freePort(t), freePort(t), freePort(t)
 		in := Input{Settings: s, Nodes: []*node.Node{a, b, c},
 			Inbounds: []*store.Inbound{{ID: "m", Name: "m", Enabled: true, Protocol: "mixed", Port: freePort(t), User: "u", Pass: "p"},
-				{ID: "h", Name: "h", Enabled: true, Protocol: "http", Port: freePort(t), Target: "group:g2"},
-				{ID: "s", Name: "s", Enabled: true, Protocol: "socks", Port: freePort(t), Target: "direct"}},
-			Groups: []*store.Group{{ID: "g1", Name: "HK", Filter: "^HK", Strategy: "leastPing"}, {ID: "g2", Name: "all", Nodes: []string{a.ID, c.ID}, Strategy: "roundRobin"}},
+				{ID: "h", Name: "h", Enabled: true, Protocol: "http", Port: freePort(t), Target: "group:g2", Split: true},
+				{ID: "s", Name: "s", Enabled: true, Protocol: "socks", Port: freePort(t), Target: "direct"},
+				{ID: "f", Name: "f", Enabled: true, Protocol: "http", Port: freePort(t), Target: "group:g3"}},
+			Groups: []*store.Group{{ID: "g1", Name: "HK", Filter: "^HK", Strategy: "leastPing"}, {ID: "g3", Name: "fo", Nodes: []string{c.ID, a.ID}, Strategy: "failover"}, {ID: "g2", Name: "all", Nodes: []string{a.ID, c.ID}, Strategy: "roundRobin"}},
 			Rules: []*store.Rule{
 				{Name: "openai", Enabled: true, Domains: []string{"geosite:openai", "domain:example.org", "keyword:abc", "full:x.y.z", "regexp:^a.*b$"}, Target: "node:" + c.ID},
 				{Name: "bt", Enabled: true, Protocol: []string{"bittorrent"}, Target: "direct"},
@@ -507,5 +508,32 @@ func TestE2EDNSFiltersAAAA(t *testing.T) {
 	}
 	if n := dnsQuery(t, srv, "www.cn-test.com", 28); n == 0 {
 		t.Fatal("domestic domain should keep AAAA")
+	}
+}
+
+// Every group strategy, used alone, must produce a config Xray accepts
+// (Xray requires an observatory as soon as any balancer exists).
+func TestE2EEachGroupStrategyValid(t *testing.T) {
+	bin := xrayBin(t)
+	if os.Getenv("PGM_XRAY_ASSETS") == "" {
+		t.Skip("PGM_XRAY_ASSETS not set")
+	}
+	a := mustNode(t, "trojan://pw@a.example.com:443#A")
+	b := mustNode(t, "trojan://pw@b.example.com:443#B")
+	for _, st := range []string{"leastPing", "failover", "random", "roundRobin"} {
+		s := store.Defaults()
+		s.ActiveNode = "group:g"
+		cfg, err := Build(Input{Settings: s, Nodes: []*node.Node{a, b},
+			Groups: []*store.Group{{ID: "g", Name: "g", Strategy: st, Nodes: []string{a.ID, b.ID}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := filepath.Join(t.TempDir(), "g.json")
+		os.WriteFile(f, cfg, 0o600)
+		cmd := exec.Command(bin, "run", "-test", "-c", f)
+		cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+os.Getenv("PGM_XRAY_ASSETS"))
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("strategy %s: %v\n%s", st, err, out)
+		}
 	}
 }

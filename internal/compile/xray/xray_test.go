@@ -474,3 +474,141 @@ func TestDirectRuleDomainsUseDomesticDNS(t *testing.T) {
 		t.Fatalf("first DNS server: %v", first)
 	}
 }
+
+func TestSplitInbound(t *testing.T) {
+	a := mustNode(t, "trojan://pw@hk.example.com:443#HK")
+	jp := mustNode(t, "trojan://pw@jp.example.com:443#JP")
+	s := store.Defaults()
+	s.ActiveNode = a.ID
+	in := Input{
+		Inbounds: []*store.Inbound{
+			{ID: "s", Name: "split", Enabled: true, Protocol: "mixed", Port: 7890, Target: "node:" + jp.ID, Split: true},
+			{ID: "f", Name: "fixed", Enabled: true, Protocol: "mixed", Port: 7891, Target: "node:" + jp.ID},
+		},
+		Settings: s,
+		Nodes:    []*node.Node{a, jp},
+		Rules:    []*store.Rule{{ID: "r", Name: "x", Enabled: true, Domains: []string{"example.org"}, Target: "proxy"}},
+	}
+	rs := routingRules(compile(t, in))
+	tagOf := func(r map[string]any) string { return strings.Trim(fmt.Sprint(r["inboundTag"]), "[]") }
+	var split, fixed []map[string]any
+	for _, r := range rs {
+		switch tagOf(r) {
+		case InboundTag("s"):
+			split = append(split, r)
+		case InboundTag("f"):
+			fixed = append(fixed, r)
+		}
+	}
+	if len(fixed) != 1 || fixed[0]["outboundTag"] != NodeTag(jp.ID) {
+		t.Fatalf("fixed inbound must be a single catch-all: %v", fixed)
+	}
+	var sawPrivate, sawUser, sawCN bool
+	for _, r := range split {
+		if ip, ok := r["ip"].([]any); ok && ip[0] == "geoip:private" {
+			sawPrivate = r["outboundTag"] == "direct"
+		}
+		if d, ok := r["domain"].([]any); ok && d[0] == "example.org" {
+			sawUser = r["outboundTag"] == NodeTag(jp.ID) // "proxy" = the inbound's node
+		}
+		if ip, ok := r["ip"].([]any); ok && ip[0] == "geoip:cn" {
+			sawCN = r["outboundTag"] == "direct"
+		}
+	}
+	if !sawPrivate || !sawUser || !sawCN {
+		t.Fatalf("split inbound lacks routing: private=%v user=%v cn=%v", sawPrivate, sawUser, sawCN)
+	}
+	if fin := last(split); fin["outboundTag"] != NodeTag(jp.ID) {
+		t.Fatalf("split catch-all must use the inbound's node: %v", fin)
+	}
+	// the generic tail still follows the global node
+	if fin := last(rs); fin["outboundTag"] != NodeTag(a.ID) || fin["inboundTag"] != nil {
+		t.Fatalf("generic catch-all: %v", fin)
+	}
+}
+
+func TestFailoverGroup(t *testing.T) {
+	a := mustNode(t, "trojan://pw@a.example.com:443#A")
+	b := mustNode(t, "trojan://pw@b.example.com:443#B")
+	s := store.Defaults()
+	s.ActiveNode = "group:f"
+	in := Input{Settings: s, Nodes: []*node.Node{a, b},
+		Groups: []*store.Group{{ID: "f", Name: "fo", Strategy: "failover", Nodes: []string{b.ID, a.ID}}}}
+	cfg, info, err := BuildInfo(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(info.Failover) != 1 {
+		t.Fatalf("info: %+v", info)
+	}
+	fg := info.Failover[0]
+	if len(fg.Members) != 2 || fg.Members[0].NodeID != b.ID || fg.Members[1].NodeID != a.ID {
+		t.Fatalf("priority order lost: %+v", fg.Members)
+	}
+	if fg.Members[0].ProbePort == fg.Members[1].ProbePort || fg.Members[0].ProbePort != s.ProbePort {
+		t.Fatalf("probe ports: %+v", fg.Members)
+	}
+	if fg.Check.Interval != 30 || fg.Check.Fails != 3 || fg.Check.URL == "" {
+		t.Fatalf("defaults not applied: %+v", fg.Check)
+	}
+	// the same input must render the same bytes (the pending-change check compares them)
+	cfg2, _, _ := BuildInfo(in)
+	if string(cfg) != string(cfg2) {
+		t.Fatal("render is not deterministic")
+	}
+	c := compile(t, in)
+	ins := map[string]bool{}
+	for _, x := range c["inbounds"].([]any) {
+		ins[x.(map[string]any)["tag"].(string)] = true
+	}
+	if !ins[ProbePrefix+a.ID] || !ins[ProbePrefix+b.ID] {
+		t.Fatalf("probe inbounds missing: %v", ins)
+	}
+	rs := routingRules(c)
+	if rs[1]["inboundTag"] == nil || fmt.Sprint(rs[1]["inboundTag"]) != "["+ProbePrefix+b.ID+"]" || rs[1]["outboundTag"] != NodeTag(b.ID) {
+		t.Fatalf("probe rule must follow the API rule: %v", rs[1])
+	}
+	bal := c["routing"].(map[string]any)["balancers"].([]any)[0].(map[string]any)
+	if bal["strategy"].(map[string]any)["type"] != "random" || bal["fallbackTag"] != NodeTag(b.ID) {
+		t.Fatalf("balancer: %v", bal)
+	}
+	if c["observatory"] == nil {
+		t.Fatal("Xray refuses to start a balancer without an observatory")
+	}
+}
+
+func TestInboundMultipleListenAddresses(t *testing.T) {
+	a := mustNode(t, "trojan://pw@a.example.com:443#A")
+	s := store.Defaults()
+	s.ActiveNode = a.ID
+	ib := &store.Inbound{ID: "m", Name: "m", Enabled: true, Protocol: "mixed", Port: 7890, Target: "proxy",
+		Listens: []string{"127.0.0.1", "192.168.1.30"}}
+	in := Input{Settings: s, Nodes: []*node.Node{a}, Inbounds: []*store.Inbound{ib}}
+	c := compile(t, in)
+	listen := map[string]string{}
+	for _, x := range c["inbounds"].([]any) {
+		xm := x.(map[string]any)
+		if tag := xm["tag"].(string); strings.HasPrefix(tag, "in-m") {
+			listen[tag] = xm["listen"].(string)
+		}
+	}
+	if len(listen) != 2 || listen["in-m"] != "127.0.0.1" || listen["in-m~1"] != "192.168.1.30" {
+		t.Fatalf("one Xray inbound per address expected: %v", listen)
+	}
+	found := false
+	for _, r := range routingRules(c) {
+		if fmt.Sprint(r["inboundTag"]) == "[in-m in-m~1]" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the exit rule must cover every address of the inbound")
+	}
+	if BaseInboundID("in-m~1") != "m" || BaseInboundID("api") != "" {
+		t.Fatal("BaseInboundID")
+	}
+	// no address given: loopback, never all interfaces
+	if got := (&store.Inbound{}).Addrs(); len(got) != 1 || got[0] != "127.0.0.1" {
+		t.Fatalf("default listen: %v", got)
+	}
+}

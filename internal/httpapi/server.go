@@ -11,6 +11,8 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"path/filepath"
+	"pgm/internal/notify"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,6 +48,11 @@ type Server struct {
 	jobs      jobs
 	sched     scheduler
 	auto      autoTokens
+	curMu     sync.Mutex
+	cur       map[string]curNode
+	// Desktop marks the desktop client: no account, long-lived persistent
+	// sessions, and the login page tells the user to re-enter from the tray.
+	Desktop bool
 	// Elevate relaunches the process with administrator rights (desktop client).
 	Elevate func() error
 }
@@ -117,6 +124,9 @@ func (s *Server) Handler() http.Handler {
 	open("POST /api/auth/login", s.csrf(s.json(s.login)))
 	open("GET /healthz", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
 	open("GET /api/auth/auto", http.HandlerFunc(s.autoLogin))
+	open("GET /api/auth/info", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]bool{"desktop": s.Desktop})
+	}))
 	open("GET /api/guide", http.HandlerFunc(s.guide))
 	open("GET /api/spec", http.HandlerFunc(s.spec))
 	api("GET /api/diagnose", s.diagnose)
@@ -163,6 +173,16 @@ func (s *Server) Handler() http.Handler {
 	api("PUT /api/groups/{id}", s.saveGroup)
 	api("DELETE /api/groups/{id}", s.deleteGroup)
 	api("POST /api/groups/{id}/select", s.selectGroup)
+	api("POST /api/service/restart", func(w http.ResponseWriter, r *http.Request) (any, error) { return nil, s.RestartService() })
+	api("GET /api/netaddrs", s.netAddrs)
+	api("GET /api/notify", s.getNotify)
+	api("PUT /api/notify", s.putNotify)
+	api("GET /api/notify/status", s.notifyStatus)
+	api("POST /api/notify/test", s.testNotify)
+	api("POST /api/notify/clear", s.clearNotifyQueue)
+	api("GET /api/failover", s.failoverEvents)
+	api("POST /api/groups/{id}/check", s.failoverCheck)
+	api("POST /api/groups/{id}/switch", s.failoverSwitch)
 
 	api("GET /api/rules", s.listRules)
 	api("PUT /api/rules", s.putRules)
@@ -277,6 +297,7 @@ func clientIP(r *http.Request) string {
 func (s *Server) login(w http.ResponseWriter, r *http.Request) (any, error) {
 	ip := clientIP(r)
 	if s.Limiter.Blocked(ip) {
+		s.Svc.Notify.Emit(notify.Event{Type: "auth.blocked", Key: ip, Msg: "来自 " + ip + " 的登录失败次数过多,已被暂时封禁。"})
 		return nil, apiErr{http.StatusTooManyRequests, "登录失败次数过多,请稍后再试"}
 	}
 	var in struct{ Username, Password string }
@@ -294,7 +315,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	s.Limiter.Reset(ip)
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: s.Sessions.New(), Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteStrictMode, Secure: s.Secure, MaxAge: 7 * 24 * 3600})
+		SameSite: http.SameSiteStrictMode, Secure: s.Secure, MaxAge: int(s.Sessions.TTL() / time.Second)})
 	return map[string]string{"username": a.Username}, nil
 }
 
@@ -373,6 +394,16 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) (any, error) {
 			out["active_node"] = toView(n, set.ActiveNode)
 		}
 	})
+	// A group exit: also report the node it is really using right now.
+	if ag, ok := out["active_group"].(map[string]string); ok {
+		if id := s.groupCurrent(ag["id"]); id != "" {
+			s.St.View(func(d *store.Data) {
+				if d.Node(id) != nil {
+					ag["current_id"], ag["current"] = id, nodeLabels(d)[id]
+				}
+			})
+		}
+	}
 	return out, nil
 }
 
@@ -459,9 +490,17 @@ func (s *Server) mutate(fn func(d *store.Data) error) (map[string]any, error) {
 
 // mutateApply saves like mutate and applies the whole stored configuration
 // immediately (quick actions: mode switch, node/group selection).
+//
+// Quick actions must not silently push unrelated staged changes: when other
+// changes are already waiting, the action is only saved and the usual
+// "pending changes" confirmation applies to everything together.
 func (s *Server) mutateApply(fn func(d *store.Data) error) (map[string]any, error) {
+	waiting := s.Svc.Pending()
 	if err := s.save(fn); err != nil {
 		return nil, err
+	}
+	if waiting {
+		return map[string]any{"pending": true, "held": true, "applied": s.Svc.Running()}, nil
 	}
 	return s.reload(), nil
 }
@@ -502,7 +541,9 @@ func (s *Server) setMode(w http.ResponseWriter, r *http.Request) (any, error) {
 	default:
 		return nil, bad("未知的代理模式")
 	}
-	return s.mutateApply(func(d *store.Data) error { d.Settings.ProxyMode = in.Mode; return nil })
+	// Staged like other configuration: saved now, applied from the pending-changes bar.
+	// (The tray's mode switch is a separate quick action.)
+	return s.mutate(func(d *store.Data) error { d.Settings.ProxyMode = in.Mode; return nil })
 }
 
 // ---- doctor / logs ----
@@ -555,4 +596,12 @@ func (s *Server) logStream(w http.ResponseWriter, r *http.Request) {
 			fl.Flush()
 		}
 	}
+}
+
+// UseDesktopSessions switches to the desktop client behaviour: sessions last
+// 30 days and survive restarts of the process (stored next to the state file).
+func (s *Server) UseDesktopSessions(dir string) {
+	s.Desktop = true
+	s.Sessions.SetTTL(30 * 24 * time.Hour)
+	s.Sessions.Persist(filepath.Join(dir, "sessions.json"))
 }

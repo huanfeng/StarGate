@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"pgm/internal/compile/xray"
 	"pgm/internal/service"
 	"pgm/internal/store"
 )
@@ -26,19 +27,21 @@ type Outbound struct {
 
 // Snapshot is the state the tray renders.
 type Snapshot struct {
-	Status     service.Status
-	Enabled    bool
-	ProxyMode  string
-	SysProxy   string // setting: set | clear | keep
-	Active     string // ActiveNode
-	ActiveNam  string
-	Outbounds  []Outbound
-	MoreNodes  int // nodes not listed (tray menus stay short)
-	WebURL     string
-	Tun        bool // setting
-	Elevated   bool
-	CanElevate bool
-	Speed      service.Speed
+	Status      service.Status
+	Enabled     bool
+	ProxyMode   string
+	SysProxy    string // setting: set | clear | keep
+	Active      string // ActiveNode
+	ActiveGroup string // group ID when the exit is a group
+	ActiveVia   string // label of the node that group currently uses
+	ActiveNam   string
+	Outbounds   []Outbound
+	MoreNodes   int // nodes not listed (tray menus stay short)
+	WebURL      string
+	Tun         bool // setting
+	Elevated    bool
+	CanElevate  bool
+	Speed       service.Speed
 }
 
 // TrayNodeLimit caps the nodes listed in the tray menu.
@@ -49,6 +52,7 @@ func (s *Server) Snapshot() Snapshot {
 	snap.Elevated, snap.CanElevate = snap.Status.Elevated, s.Elevate != nil
 	s.St.View(func(d *store.Data) {
 		set := d.Settings
+		labels := nodeLabels(d)
 		snap.Tun = set.Tun
 		snap.Enabled, snap.ProxyMode, snap.SysProxy, snap.Active = set.Enabled, set.ProxyMode, set.SystemProxy, set.ActiveNode
 		for _, g := range d.Groups {
@@ -60,7 +64,7 @@ func (s *Server) Snapshot() Snapshot {
 		n := 0
 		for _, nd := range d.Nodes {
 			if nd.ID == set.ActiveNode {
-				snap.ActiveNam = nd.Name
+				snap.ActiveNam = labels[nd.ID]
 			}
 			if nd.Stale {
 				continue
@@ -70,10 +74,19 @@ func (s *Server) Snapshot() Snapshot {
 				continue
 			}
 			n++
-			snap.Outbounds = append(snap.Outbounds, Outbound{Target: nd.ID, Name: nd.Name})
+			snap.Outbounds = append(snap.Outbounds, Outbound{Target: nd.ID, Name: labels[nd.ID]})
 		}
 		snap.WebURL = "http://" + loopbackHost(set.WebListen)
+		if gid, ok := strings.CutPrefix(set.ActiveNode, "group:"); ok {
+			snap.ActiveGroup = gid
+		}
 	})
+	// A group exit shows the node it is really using right now.
+	if snap.ActiveGroup != "" {
+		if id := s.groupCurrent(snap.ActiveGroup); id != "" {
+			s.St.View(func(d *store.Data) { snap.ActiveVia = nodeLabels(d)[id] })
+		}
+	}
 	return snap
 }
 
@@ -101,6 +114,18 @@ func (s *Server) Relaunch() error {
 func (s *Server) SetEnabled(on bool) error {
 	_, err := s.setEnabled(on)(nil, nil)
 	return err
+}
+
+// RestartService stops and starts the proxy service from scratch (Xray, TUN,
+// system proxy), applying the stored configuration. For troubleshooting.
+func (s *Server) RestartService() error {
+	if err := s.Svc.Stop(); err != nil {
+		return err
+	}
+	if err := s.Svc.Start(); err != nil {
+		return err
+	}
+	return s.St.Update(func(d *store.Data) error { d.Settings.Enabled = true; return nil })
 }
 
 // SetProxyMode switches rule/gfwlist/global/direct immediately.
@@ -193,6 +218,39 @@ func (s *Server) autoLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: s.Sessions.New(), Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteLaxMode, Secure: s.Secure, MaxAge: 7 * 24 * 3600})
+		SameSite: http.SameSiteLaxMode, Secure: s.Secure, MaxAge: int(s.Sessions.TTL() / time.Second)})
 	http.Redirect(w, r, "/", http.StatusFound)
+}
+
+// groupCurrent returns the node a group is using right now: the pinned member
+// of a failover group, or the balancer's pick for the other strategies
+// (cached for a few seconds: it costs an Xray API call).
+func (s *Server) groupCurrent(gid string) string {
+	for _, st := range s.Svc.FailoverStatus() {
+		if st.GroupID == gid {
+			return st.Current
+		}
+	}
+	if !s.Svc.Running() {
+		return ""
+	}
+	s.curMu.Lock()
+	defer s.curMu.Unlock()
+	if c, ok := s.cur[gid]; ok && time.Since(c.at) < 8*time.Second {
+		return c.node
+	}
+	node := ""
+	if tags, err := s.Svc.BalancerSelects(xray.GroupTag(gid)); err == nil && len(tags) > 0 {
+		node = strings.TrimPrefix(tags[0], "node-")
+	}
+	if s.cur == nil {
+		s.cur = map[string]curNode{}
+	}
+	s.cur[gid] = curNode{node, time.Now()}
+	return node
+}
+
+type curNode struct {
+	node string
+	at   time.Time
 }

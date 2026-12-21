@@ -56,16 +56,52 @@ type Rule struct {
 	Target   string   `json:"target"`
 }
 
-// Group is a load-balancing / failover set of nodes.
+// Group is a set of nodes used as one exit. Nodes is ordered: for the
+// "failover" strategy the order is the priority (first = preferred).
 type Group struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	// Nodes lists node IDs explicitly; Filter (regex on node name) adds
-	// matching nodes dynamically, so it keeps working across sub refreshes.
+	// Nodes lists node IDs explicitly, in order; Filter (regex on node name)
+	// appends matching nodes dynamically, so it keeps working across sub refreshes.
 	Nodes  []string `json:"nodes,omitempty"`
 	Filter string   `json:"filter,omitempty"`
-	// Strategy: leastPing (auto select / failover), random, roundRobin.
+	// Strategy: leastPing (lowest latency), failover (priority order, switch
+	// when the current node is down), roundRobin / random (load balancing).
 	Strategy string `json:"strategy"`
+	// Check configures the health check of a failover group.
+	Check *FailoverCheck `json:"check,omitempty"`
+}
+
+// FailoverCheck is the health-check policy of a failover group. Zero values
+// mean the defaults (see Norm).
+type FailoverCheck struct {
+	URL        string `json:"url,omitempty"`      // fetched through the node; default Settings.TestURL
+	Interval   int    `json:"interval,omitempty"` // seconds between checks of the current node (30)
+	Timeout    int    `json:"timeout,omitempty"`  // seconds per check (8)
+	Fails      int    `json:"fails,omitempty"`    // consecutive failures before switching (3)
+	NoFailback bool   `json:"no_failback,omitempty"`
+	Cooldown   int    `json:"cooldown,omitempty"` // seconds before switching back to a preferred node (300)
+}
+
+// Norm fills defaults and clamps the values.
+func (c FailoverCheck) Norm(testURL string) FailoverCheck {
+	if c.URL == "" {
+		c.URL = testURL
+	}
+	if c.URL == "" {
+		c.URL = "https://www.gstatic.com/generate_204"
+	}
+	clamp := func(v, def, lo, hi int) int {
+		if v == 0 {
+			return def
+		}
+		return min(max(v, lo), hi)
+	}
+	c.Interval = clamp(c.Interval, 30, 5, 3600)
+	c.Timeout = clamp(c.Timeout, 8, 2, 60)
+	c.Fails = clamp(c.Fails, 3, 1, 20)
+	c.Cooldown = clamp(c.Cooldown, 300, 0, 86400)
+	return c
 }
 
 // Device is an access-control entry for LAN clients.
@@ -131,6 +167,7 @@ type Settings struct {
 
 	// Internal ports bound on 127.0.0.1.
 	APIPort    int `json:"api_port,omitempty"`    // Xray API (stats, balancer info)
+	ProbePort  int `json:"probe_port,omitempty"`  // first of the loopback ports used to health-check failover members
 	HelperPort int `json:"helper_port,omitempty"` // SOCKS5 used by PGM itself (forced via proxy)
 
 	TestURL  string `json:"test_url,omitempty"`  // URL for real-latency tests
@@ -184,11 +221,28 @@ type Inbound struct {
 	Name     string `json:"name"`
 	Enabled  bool   `json:"enabled"`
 	Protocol string `json:"protocol"` // mixed | socks | http
-	Listen   string `json:"listen"`
-	Port     int    `json:"port"`
-	User     string `json:"user,omitempty"`
-	Pass     string `json:"pass,omitempty"`
-	Target   string `json:"target,omitempty"`
+	Listen   string `json:"listen"`   // primary address (= Listens[0])
+	// Listens are all addresses the inbound listens on (default: loopback
+	// only, because inbounds usually have no authentication).
+	Listens []string `json:"listens,omitempty"`
+	Port    int      `json:"port"`
+	User    string   `json:"user,omitempty"`
+	Pass    string   `json:"pass,omitempty"`
+	Target  string   `json:"target,omitempty"`
+	// Split applies the routing rules (LAN/CN direct, ad block, custom rules)
+	// to this inbound too, with "proxy" meaning Target. Only for proxy exits.
+	Split bool `json:"split,omitempty"`
+}
+
+// Addrs returns the addresses the inbound listens on (never empty).
+func (ib *Inbound) Addrs() []string {
+	if len(ib.Listens) > 0 {
+		return ib.Listens
+	}
+	if ib.Listen != "" {
+		return []string{ib.Listen}
+	}
+	return []string{"127.0.0.1"}
 }
 
 // Schedule describes when a periodic task runs.
@@ -225,6 +279,7 @@ type Data struct {
 	Inbounds      []*Inbound            `json:"inbounds"`
 	Schedules     map[string]*Schedule  `json:"schedules,omitempty"`
 	Tasks         map[string]*TaskState `json:"tasks,omitempty"`
+	Notify        Notify                `json:"notify"`
 }
 
 const (
@@ -308,7 +363,7 @@ func (s *Settings) Normalize() {
 	def(&s.IPv6Mode, "ipv4")
 	def(&s.RemoteDNS, "https://1.1.1.1/dns-query")
 	def(&s.DefaultDeviceMode, "proxy")
-	def(&s.MixedListen, "0.0.0.0")
+	def(&s.MixedListen, "127.0.0.1")
 	def(&s.TestURL, "https://www.gstatic.com/generate_204")
 	def(&s.SpeedURL, DefaultSpeedURL)
 	def(&s.LogLevel, "warning")
@@ -317,6 +372,7 @@ func (s *Settings) Normalize() {
 	defInt(&s.DNSPort, 15353)
 	defInt(&s.APIPort, 10085)
 	defInt(&s.HelperPort, 10808)
+	defInt(&s.ProbePort, 10900)
 }
 
 type Store struct {
@@ -339,6 +395,7 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	s.D.Settings.Normalize()
+	s.D.Notify.Norm()
 	for _, n := range s.D.Nodes {
 		n.MigrateLatency()
 	}

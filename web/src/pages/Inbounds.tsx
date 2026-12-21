@@ -15,6 +15,10 @@ import { TopBar } from '../shared/TopBar'
 import { cn } from '../shared/lib/cn'
 import { api, type GroupItem, type InboundItem, type MutateResp, type NodeItem, type StatusData } from '../lib/api'
 import { notifySaved, onError } from '../lib/notify'
+import { useDirty } from '../lib/useDirty'
+import { ListenSelect } from '../components/ListenSelect'
+import { RichSelect, type RichOption } from '../components/RichSelect'
+import { useNodeLabel, useNodeRich } from '../lib/nodeLabel'
 
 const PROTOS = [
   { value: 'mixed', label: 'SOCKS5 + HTTP', hint: '同一端口同时支持两种协议(推荐)' },
@@ -23,25 +27,37 @@ const PROTOS = [
 ]
 const protoLabel = (p: string) => PROTOS.find((x) => x.value === p)?.label ?? p
 
-const empty: InboundItem = { name: '', enabled: true, protocol: 'mixed', listen: '0.0.0.0', port: 7890, target: '' }
+const empty: InboundItem = { name: '', enabled: true, protocol: 'mixed', listen: '127.0.0.1', listens: ['127.0.0.1'], port: 7890, target: '', split: true }
 
 /** 出口选项:跟随分流 / 当前全局出口 / 直连 / 节点组 / 节点 */
 function useTargets() {
   const nodes = useQuery({ queryKey: ['nodes'], queryFn: () => api<NodeItem[]>('/api/nodes') })
   const groups = useQuery({ queryKey: ['groups'], queryFn: () => api<GroupItem[]>('/api/groups') })
-  const options = [
-    { value: 'rules', label: '跟随分流规则', hint: '与透明代理相同:按代理模式和规则分流' },
-    { value: 'proxy', label: '当前全局出口', hint: '全部走当前选择的节点/节点组' },
-    { value: 'direct', label: '直连' },
-    ...(groups.data ?? []).map((g) => ({ value: `group:${g.id}`, label: `[组] ${g.name}` })),
-    ...(nodes.data ?? []).filter((n) => !n.stale).map((n) => ({ value: `node:${n.id}`, label: n.name, hint: n.protocol })),
+  const nl = useNodeLabel()
+  const rich = useNodeRich()
+  const options: RichOption[] = [
+    { value: 'rules', label: '跟随分流规则', text: '跟随分流规则', hint: '与透明代理相同:按代理模式和规则分流' },
+    { value: 'proxy', label: '当前全局出口', text: '当前全局出口', hint: '全部走当前选择的节点/节点组' },
+    { value: 'direct', label: '直连', text: '直连' },
+    ...(groups.data ?? []).map((g) => ({
+      value: `group:${g.id}`,
+      label: (
+        <span className="inline-flex items-center gap-1.5">
+          <Badge tone="accent">节点组</Badge>
+          {g.name}
+        </span>
+      ),
+      text: `[节点组] ${g.name}`,
+    })),
+    ...(nodes.data ?? []).filter((n) => !n.stale).map((n) => ({ value: `node:${n.id}`, label: rich(n, true), text: nl(n) })),
   ]
-  const label = (t?: string) => options.find((o) => o.value === (t || 'rules'))?.label ?? t ?? ''
+  const label = (t?: string) => options.find((o) => o.value === (t || 'rules'))?.text ?? t ?? ''
   return { options, label }
 }
 
 function proxyURL(x: InboundItem) {
-  const host = x.listen === '0.0.0.0' || x.listen === '::' ? window.location.hostname : x.listen
+  const first = (x.listens ?? [x.listen])[0] ?? x.listen
+  const host = first === '0.0.0.0' || first === '::' ? window.location.hostname : first
   const auth = x.user ? `${encodeURIComponent(x.user)}:${encodeURIComponent(x.pass ?? '')}@` : ''
   const scheme = x.protocol === 'http' ? 'http' : 'socks5'
   return `${scheme}://${auth}${host}:${x.port}`
@@ -54,6 +70,7 @@ export default function Inbounds() {
   const { options, label } = useTargets()
   const [dlg, setDlg] = useState<{ open: boolean; index?: number }>({ open: false })
   const [form, setForm] = useState<InboundItem>(empty)
+  const dirty = useDirty(form, dlg.open)
   const list = q.data ?? []
   const status = useQuery({ queryKey: ['status'], queryFn: () => api<StatusData>('/api/status') })
   const client = status.data?.run_mode === 'client'
@@ -80,7 +97,8 @@ export default function Inbounds() {
   }
   const submit = () => {
     const next = [...list]
-    const item = { ...form, target: form.target === 'rules' ? '' : form.target }
+    const target = form.target === 'rules' ? '' : form.target
+    const item = { ...form, target, split: !!target && target !== 'direct' && !!form.split }
     if (dlg.index === undefined) next.push(item)
     else next[dlg.index] = item
     put.mutate(next)
@@ -134,9 +152,12 @@ export default function Inbounds() {
               </div>
               <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted">
                 <span className="tabular-nums">
-                  {x.listen}:{x.port}
+                  {(x.listens ?? [x.listen]).join(', ')}:{x.port}
                 </span>
-                <span>出口:{label(x.target)}</span>
+                <span>
+                  出口:{label(x.target)}
+                  {x.split && x.target && x.target !== 'direct' ? '(应用分流)' : ''}
+                </span>
               </div>
             </div>
             <div className="flex items-center gap-1">
@@ -173,6 +194,7 @@ export default function Inbounds() {
         open={dlg.open}
         onOpenChange={(o) => setDlg((d) => ({ ...d, open: o }))}
         title={dlg.index === undefined ? '添加代理入站' : '编辑代理入站'}
+        dirty={dirty}
         busy={put.isPending}
         footer={
           <Button variant="primary" loading={put.isPending} disabled={!form.port} onClick={submit}>
@@ -187,8 +209,15 @@ export default function Inbounds() {
           <Field label="协议">
             <Select value={form.protocol} onValueChange={(v) => set({ protocol: v as InboundItem['protocol'] })} options={PROTOS} />
           </Field>
-          <Field label="监听地址" hint="0.0.0.0 为所有网卡;127.0.0.1 仅本机">
-            <Input value={form.listen} onChange={(e) => set({ listen: e.target.value })} spellCheck={false} />
+          <Field
+            label="监听地址"
+            hint={
+              (form.listens ?? [form.listen]).some((a) => a !== '127.0.0.1') && !form.user
+                ? '⚠ 监听了非本机地址且没有设置认证:该网络里的任何设备都能使用这个代理'
+                : '可多选;默认仅本机(127.0.0.1)'
+            }
+          >
+            <ListenSelect value={form.listens ?? [form.listen]} onChange={(v) => set({ listens: v, listen: v[0] })} />
           </Field>
           <Field label="端口">
             <Input type="number" min={1} max={65535} value={form.port} onChange={(e) => set({ port: Number(e.target.value) })} />
@@ -197,11 +226,21 @@ export default function Inbounds() {
             <Input value={form.user ?? ''} onChange={(e) => set({ user: e.target.value })} autoComplete="off" />
           </Field>
           <Field label="密码">
-            <Input type="password" value={form.pass ?? ''} onChange={(e) => set({ pass: e.target.value })} autoComplete="new-password" />
+            <Input value={form.pass ?? ''} onChange={(e) => set({ pass: e.target.value })} autoComplete="off" spellCheck={false} />
           </Field>
           <Field label="出口" className="sm:col-span-2">
-            <Select value={form.target || 'rules'} onValueChange={(v) => set({ target: v })} options={options} />
+            <RichSelect value={form.target || 'rules'} onValueChange={(v) => set({ target: v })} options={options} />
           </Field>
+          {form.target && form.target !== 'rules' && form.target !== 'direct' && (
+            <Field label="应用分流规则" className="sm:col-span-2">
+              <div className="flex items-start gap-3">
+                <Switch checked={!!form.split} onCheckedChange={(on) => set({ split: on })} aria-label="应用分流规则" />
+                <p className="text-xs text-muted">
+                  开:局域网/国内直连、广告屏蔽、自定义规则照常生效,只有需要代理的流量走所选出口;关:该入站的全部流量都走所选出口。
+                </p>
+              </div>
+            </Field>
+          )}
         </div>
       </Dialog>
       {confirmNode}

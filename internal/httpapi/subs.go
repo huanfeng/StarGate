@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"pgm/internal/notify"
 	"regexp"
 	"strings"
 	"time"
@@ -19,7 +20,8 @@ import (
 type subView struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
-	Host      string `json:"host"` // the URL itself may carry a token, so only the host is shown
+	Host      string `json:"host"`
+	URL       string `json:"url"` // shown in full: this is a personal, authenticated console
 	UserAgent string `json:"user_agent"`
 	Updated   string `json:"updated"`
 	LastError string `json:"last_error"`
@@ -46,7 +48,7 @@ func (s *Server) listSubs(w http.ResponseWriter, r *http.Request) (any, error) {
 					c++
 				}
 			}
-			out = append(out, subView{x.ID, x.Name, host, x.UserAgent, x.Updated, x.LastError, c,
+			out = append(out, subView{x.ID, x.Name, host, x.URL, x.UserAgent, x.Updated, x.LastError, c,
 				x.Exclude, x.ViaProxy, x.Upload, x.Download, x.Total, x.Expire})
 		}
 	})
@@ -55,7 +57,7 @@ func (s *Server) listSubs(w http.ResponseWriter, r *http.Request) (any, error) {
 
 type subForm struct {
 	Name      string `json:"name"`
-	URL       string `json:"url"` // empty on update = keep
+	URL       string `json:"url"` // empty on update = keep the current one
 	UserAgent string `json:"user_agent"`
 	Exclude   string `json:"exclude"`
 	ViaProxy  bool   `json:"via_proxy"`
@@ -223,6 +225,8 @@ func (s *Server) RefreshSubs(ctx context.Context, only string) (map[string]any, 
 		})
 		if err != nil {
 			res["error"] = err.Error()
+			s.Svc.Notify.Emit(notify.Event{Type: "sub.failed", Key: x.ID, Title: "订阅更新失败: " + x.Name,
+				Msg: "订阅「" + x.Name + "」更新失败: " + err.Error()})
 		} else {
 			res["total"], res["added"], res["stale"], res["removed"], res["skipped"], res["filtered"] =
 				len(nodes), added, stale-removed, removed, len(skipped), dropped

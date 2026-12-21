@@ -1,0 +1,17 @@
+/* 下拉列表很长时限制在可用高度内并可滚动(shared 的 Select 没有限制高度;不改 shared,在这里覆盖),
+   并让滚动条可见(Radix 默认把选项视口的滚动条隐藏了),看得出当前位置。 */
+[data-radix-popper-content-wrapper] > [role='listbox'] {
+  max-height: min(var(--radix-select-content-available-height, 60vh), 60vh);
+}
+[role='listbox'] [data-radix-select-viewport] {
+  scrollbar-width: thin !important;
+  scrollbar-color: rgba(128, 128, 128, 0.6) transparent;
+}
+[role='listbox'] [data-radix-select-viewport]::-webkit-scrollbar {
+  display: block !important;
+  width: 8px;
+}
+[role='listbox'] [data-radix-select-viewport]::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: rgba(128, 128, 128, 0.6);
+}

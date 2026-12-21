@@ -12,7 +12,8 @@ import (
 type trafficItem struct {
 	Tag  string `json:"tag"`
 	Name string `json:"name"`
-	Kind string `json:"kind"` // node | direct
+	Sub  string `json:"sub,omitempty"` // node: subscription name
+	Kind string `json:"kind"`          // node | direct
 	Up   int64  `json:"up"`
 	Down int64  `json:"down"`
 }
@@ -32,10 +33,10 @@ func (s *Server) traffic(w http.ResponseWriter, r *http.Request) (any, error) {
 		days = 0
 	}
 	total, list, reset := s.Svc.Traffic.Query(days, time.Now())
-	names := map[string]string{}
+	names, subs := map[string]string{}, map[string]string{}
 	s.St.View(func(d *store.Data) {
-		for _, n := range d.Nodes {
-			names["node-"+n.ID] = n.Name
+		for id, l := range d.NodeLabels() {
+			names["node-"+id], subs["node-"+id] = l.Short(), l.Tag
 		}
 	})
 	items := []trafficItem{}
@@ -44,7 +45,7 @@ func (s *Server) traffic(w http.ResponseWriter, r *http.Request) (any, error) {
 		if tag == "direct" {
 			it.Kind, it.Name = "direct", "直连"
 		} else {
-			it.Kind, it.Name = "node", names[tag]
+			it.Kind, it.Name, it.Sub = "node", names[tag], subs[tag]
 			if it.Name == "" {
 				it.Name = "(已删除的节点)"
 			}

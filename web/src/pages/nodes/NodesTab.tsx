@@ -244,7 +244,7 @@ export function NodesTab() {
       )}
       <div className="grid gap-2">
         {list.map((n) => (
-          <Card key={n.id} className={cn('flex flex-wrap items-center gap-3 px-4 py-3', n.active && 'ring-2 ring-accent')}>
+          <Card key={n.id} className={cn('flex flex-wrap items-center gap-3 px-4 py-2', n.active && 'ring-2 ring-accent')}>
             <input
               type="checkbox"
               aria-label={`选择 ${n.name}`}
@@ -253,8 +253,9 @@ export function NodesTab() {
               onChange={() => toggle(n.id)}
             />
             <div className="min-w-[13rem] flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="truncate font-medium">{n.name}</span>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <Badge tone={n.subscription_id ? 'accent' : 'neutral'}>{n.subscription_id ? (subName[n.subscription_id] ?? '订阅') : '手动'}</Badge>
+                <span className="break-all font-medium">{n.name}</span>
                 {n.active && <Badge tone="success">全局节点</Badge>}
                 {n.stale && <Badge tone="warning">已失效</Badge>}
                 {n.needs_pin && (
@@ -267,18 +268,17 @@ export function NodesTab() {
                   </Tooltip>
                 )}
               </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                 <Badge>{n.protocol}</Badge>
                 <span>
                   {n.transport || 'tcp'} / {n.security}
                 </span>
-                <span className="max-w-60 truncate">
+                <span className="break-all">
                   {n.address}:{n.port}
                 </span>
-                <span>{n.subscription_id ? (subName[n.subscription_id] ?? '订阅') : '手动'}</span>
               </div>
-              <TestBadges n={n} current={kind} />
             </div>
+            <TestBadges n={n} current={kind} />
             <div className="flex gap-1">
               <Button
                 size="icon"
@@ -342,21 +342,35 @@ export function NodesTab() {
   )
 }
 
-/** 各项测试结果,当前测速方式排在最前 */
+/** 各项测试结果(放在行的右侧,当前测速方式排最前);错误只显示「失败」,完整信息在悬停提示里 */
 function TestBadges({ n, current }: { n: NodeItem; current: TestKind }) {
   const kinds = [current, ...TEST_KINDS.map((k) => k.kind).filter((k) => k !== current)]
   const shown = kinds.filter((k) => n.tests[k] || k === current)
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-wrap items-center justify-end gap-1.5">
       {shown.map((k) => {
         const info = TEST_KINDS.find((x) => x.kind === k)!
         const r = n.tests[k]
         const v = testView(k, r)
+        const when = r?.at ? new Date(r.at * 1000).toLocaleString() : '未测试'
         return (
-          <Tooltip key={k} content={r?.at ? `${info.label} · ${new Date(r.at * 1000).toLocaleString()}` : `${info.label} · 未测试`}>
+          <Tooltip
+            key={k}
+            content={
+              <span className="block max-w-sm break-all leading-relaxed">
+                {info.label} · {when}
+                {r?.error && (
+                  <>
+                    <br />
+                    {r.error}
+                  </>
+                )}
+              </span>
+            }
+          >
             <span>
-              <Badge tone={r ? v.tone : 'neutral'} className={cn('max-w-56 truncate tabular-nums', k !== current && 'opacity-80')}>
-                <span className="opacity-70">{info.short}</span> {r ? v.text : '未测'}
+              <Badge tone={r ? v.tone : 'neutral'} className={cn('tabular-nums', k !== current && 'opacity-80')}>
+                <span className="opacity-70">{info.short}</span> {r ? (r.error ? '失败' : v.text) : '未测'}
               </Badge>
             </span>
           </Tooltip>

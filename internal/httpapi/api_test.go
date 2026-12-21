@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"pgm/internal/node"
 	"pgm/internal/store"
 )
 
@@ -294,5 +295,24 @@ func TestSchedules(t *testing.T) {
 	})
 	if n := s.nextRun("geo"); n.IsZero() || n.Weekday() != time.Monday {
 		t.Fatalf("next %v", n)
+	}
+}
+
+func TestNodeLabelsAreUnique(t *testing.T) {
+	d := &store.Data{
+		Subscriptions: []*store.Subscription{{ID: "a", Name: "SS"}, {ID: "b", Name: "VMess"}},
+		Nodes: []*node.Node{
+			{ID: "1", Name: "HK", SubscriptionID: "a", Address: "1.1.1.1", Port: 443},
+			{ID: "2", Name: "HK", SubscriptionID: "b", Address: "2.2.2.2", Port: 443},
+			{ID: "3", Name: "HK", SubscriptionID: "b", Address: "::1", Port: 443},
+			{ID: "4", Name: "JP", Address: "j.example.com", Port: 443},
+		},
+	}
+	l := nodeLabels(d)
+	if l["1"] != "[SS] HK" || l["4"] != "[手动] JP" {
+		t.Fatalf("labels: %v", l)
+	}
+	if l["2"] == l["3"] || l["2"] != "[VMess] HK · 2.2.2.2:443" || l["3"] != "[VMess] HK · [::1]:443" {
+		t.Fatalf("same name in one subscription must be told apart: %v", l)
 	}
 }

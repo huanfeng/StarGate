@@ -1,5 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, FileDown, FileUp, Gauge, Globe, Layers, Network, Route, SlidersHorizontal, UserRound, Waypoints, Wrench, type LucideIcon } from 'lucide-react'
+import {
+  Archive,
+  BellRing,
+  FileDown,
+  FileUp,
+  Gauge,
+  Globe,
+  Layers,
+  Network,
+  Route,
+  SlidersHorizontal,
+  UserRound,
+  Waypoints,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '../shared/ui/badge'
@@ -14,6 +29,7 @@ import { TopBar } from '../shared/TopBar'
 import { cn } from '../shared/lib/cn'
 import { api, SYS_PROXY_MODES, type InboundItem, type MutateResp, type SettingsData } from '../lib/api'
 import { notifySaved, onError } from '../lib/notify'
+import NotifySettings from './NotifySettings'
 
 function Toggle({
   label,
@@ -29,12 +45,12 @@ function Toggle({
   disabled?: boolean
 }) {
   return (
-    <label className="flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2 text-sm">
-      <span>
+    <label className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-border px-3 py-2 text-sm">
+      <span className="min-w-0 break-all">
         {label}
         {hint && <span className="block text-xs text-muted">{hint}</span>}
       </span>
-      <Switch checked={checked} disabled={disabled} onCheckedChange={onChange} />
+      <Switch className="shrink-0" checked={checked} disabled={disabled} onCheckedChange={onChange} />
     </label>
   )
 }
@@ -43,7 +59,7 @@ function Toggle({
 function Section({ id, icon: Icon, title, desc, children }: { id: string; icon: LucideIcon; title: string; desc?: string; children: ReactNode }) {
   return (
     <Card id={`sec-${id}`} className="scroll-mt-20 p-0">
-      <div className="flex items-start gap-3 border-b border-border px-5 py-4">
+      <div className={cn('flex items-start gap-3 px-5 py-4', children && 'border-b border-border')}>
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
           <Icon className="size-5" />
         </span>
@@ -52,7 +68,7 @@ function Section({ id, icon: Icon, title, desc, children }: { id: string; icon: 
           {desc && <p className="mt-0.5 text-sm text-muted">{desc}</p>}
         </div>
       </div>
-      <div className="grid gap-4 p-5 md:grid-cols-2">{children}</div>
+      {children && <div className="grid gap-4 p-5 md:grid-cols-2 [&>*]:min-w-0">{children}</div>}
     </Card>
   )
 }
@@ -77,7 +93,7 @@ function SubNav({ items }: { items: NavItem[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
   return (
-    <nav className="hidden lg:sticky lg:top-4 lg:block lg:self-start">
+    <nav className="hidden lg:sticky lg:top-6 lg:block lg:self-start">
       <ul className="grid gap-1">
         {items.map((i) => (
           <li key={i.id}>
@@ -178,6 +194,7 @@ function ProxySettings() {
     { id: 'behavior', label: '代理行为', icon: SlidersHorizontal },
     { id: 'speed', label: '测速', icon: Gauge },
     { id: 'advanced', label: '高级', icon: Wrench },
+    { id: 'notify', label: '通知', icon: BellRing },
     { id: 'backup', label: '备份与恢复', icon: Archive },
     { id: 'account', label: '管理员账号', icon: UserRound },
   ]
@@ -417,6 +434,14 @@ function ProxySettings() {
               <Textarea rows={3} value={bypass} onChange={(e) => setBypass(e.target.value)} placeholder="203.0.113.0/24" />
             </Field>
           )}
+        </Section>
+        <Section
+          id="notify"
+          icon={BellRing}
+          title="通知"
+          desc="把服务重启、节点失效、节点组转移等事件推送到飞书或 Webhook。这里的修改立即生效,不需要「保存设置」和「应用」。"
+        >
+          <NotifySettings />
         </Section>
         <BackupSettings />
         <AccountSettings />

@@ -19,6 +19,8 @@ type Xray struct {
 	Config   string
 	AssetDir string
 	Log      io.Writer
+	// OnExit is called when Xray stops without being asked to.
+	OnExit func(err error, ran time.Duration)
 
 	mu   sync.Mutex
 	cmd  *exec.Cmd
@@ -37,6 +39,21 @@ func (x *Xray) Test() error {
 	return nil
 }
 
+// PID is the process ID of the running Xray (0 when it is not running).
+func (x *Xray) PID() int {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.cmd != nil && x.cmd.Process != nil {
+		select {
+		case <-x.done:
+			return 0
+		default:
+			return x.cmd.Process.Pid
+		}
+	}
+	return 0
+}
+
 // Supervise runs Xray until ctx is cancelled, restarting it with exponential
 // backoff (1s..30s; reset after 60s of stable running).
 func (x *Xray) Supervise(ctx context.Context) {
@@ -46,6 +63,9 @@ func (x *Xray) Supervise(ctx context.Context) {
 		err := x.runOnce(ctx)
 		if ctx.Err() != nil {
 			return
+		}
+		if x.OnExit != nil {
+			x.OnExit(err, time.Since(start))
 		}
 		fmt.Fprintf(x.Log, "[pgm] xray exited (%v), restarting in %s\n", err, backoff)
 		if time.Since(start) > time.Minute {

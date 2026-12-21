@@ -63,6 +63,9 @@ function Sidebar({ username, onNavigate }: { username: string; onNavigate?: () =
   const { confirm: ask, confirmNode } = useConfirm()
   const status = useQuery({ queryKey: ['status'], queryFn: () => api<StatusData>('/api/status') })
   const client = status.data?.run_mode === 'client'
+  // 桌面客户端没有账号,不显示账号/退出登录
+  const info = useQuery({ queryKey: ['auth-info'], queryFn: () => api<{ desktop: boolean }>('/api/auth/info'), staleTime: Infinity })
+  const desktop = !!info.data?.desktop
   const logout = useMutation({
     mutationFn: () => api('/api/auth/logout', { method: 'POST' }),
     // 整页刷新回到登录页,同时清掉所有缓存的数据
@@ -104,12 +107,14 @@ function Sidebar({ username, onNavigate }: { username: string; onNavigate?: () =
           )
         })}
       </nav>
-      <div className="mt-auto flex items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2">
-        <span className="truncate text-sm">{username}</span>
-        <Button variant="ghost" size="icon" aria-label="退出登录" tooltip="退出登录" loading={logout.isPending} onClick={onLogout}>
-          <LogOut className="size-4" />
-        </Button>
-      </div>
+      {!desktop && (
+        <div className="mt-auto flex items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2">
+          <span className="truncate text-sm">{username}</span>
+          <Button variant="ghost" size="icon" aria-label="退出登录" tooltip="退出登录" loading={logout.isPending} onClick={onLogout}>
+            <LogOut className="size-4" />
+          </Button>
+        </div>
+      )}
       {confirmNode}
     </div>
   )

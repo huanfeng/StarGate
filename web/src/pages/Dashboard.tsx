@@ -19,7 +19,6 @@ import {
   MODE_HINT,
   MODE_LABEL,
   SYS_PROXY_MODES,
-  testView,
   type CheckItem,
   type CheckResult,
   type GroupItem,
@@ -33,6 +32,8 @@ import {
   type SysProxyMode,
 } from '../lib/api'
 import { notifySaved, onError } from '../lib/notify'
+import { RichSelect } from '../components/RichSelect'
+import { useNodeLabel, useNodeRich } from '../lib/nodeLabel'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -184,7 +185,7 @@ export default function Dashboard() {
   })
   const setMode = useMutation({
     mutationFn: (mode: ProxyMode) => api<MutateResp>('/api/mode', { method: 'PUT', body: { mode } }),
-    onSuccess: (r, m) => notifySaved(r, `已切换为「${MODE_LABEL[m]}」`),
+    onSuccess: (r, m) => notifySaved(r, `代理模式已改为「${MODE_LABEL[m]}」`),
     onError,
     onSettled: invalidate,
   })
@@ -255,6 +256,12 @@ export default function Dashboard() {
           />
           <p className="text-xs text-muted">{MODE_HINT[mode]}</p>
         </div>
+        {(s?.service.warnings ?? []).map((w) => (
+          <div key={w} className="flex items-start gap-2 rounded-xl bg-warning-soft px-3 py-2 text-sm text-warning">
+            <CircleAlert className="mt-0.5 size-4 shrink-0" />
+            <span className="break-all">{w}</span>
+          </div>
+        ))}
         {s?.service.last_error && (
           <div className="flex items-start gap-2 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
             <CircleAlert className="mt-0.5 size-4 shrink-0" />
@@ -278,6 +285,11 @@ export default function Dashboard() {
               <span className="text-sm text-muted">全局出口</span>
               <OutboundPicker active={s?.active_group ? `group:${s.active_group.id}` : (s?.active_node?.id ?? '')} />
             </div>
+            {s?.active_group?.current && (
+              <Row label="当前实际使用">
+                <span className="text-right">{s.active_group.current}</span>
+              </Row>
+            )}
             <Row label="节点 / 订阅 / 节点组">
               {s?.node_count ?? 0} / {s?.sub_count ?? 0} / {s?.group_count ?? 0}
             </Row>
@@ -362,7 +374,8 @@ export default function Dashboard() {
                   <Badge tone={o.kind === 'node' ? 'accent' : o.kind === 'direct' ? 'success' : o.kind === 'block' ? 'danger' : 'neutral'}>
                     {o.kind === 'node' ? '节点' : o.name}
                   </Badge>
-                  {o.kind === 'node' && <span className="truncate">{o.name}</span>}
+                  {o.kind === 'node' && o.sub && <Badge tone="accent">{o.sub}</Badge>}
+                  {o.kind === 'node' && <span className="break-all">{o.name}</span>}
                 </span>
                 <span className="shrink-0 tabular-nums text-muted">
                   ↑ {formatBytes(o.up)} · ↓ {formatBytes(o.down)}
@@ -409,6 +422,8 @@ function OutboundPicker({ active }: { active: string }) {
   const qc = useQueryClient()
   const nodes = useQuery({ queryKey: ['nodes'], queryFn: () => api<NodeItem[]>('/api/nodes') })
   const groups = useQuery({ queryKey: ['groups'], queryFn: () => api<GroupItem[]>('/api/groups') })
+  const nl = useNodeLabel()
+  const rich = useNodeRich()
   const pick = useMutation({
     mutationFn: (v: string) =>
       v.startsWith('group:')
@@ -422,15 +437,19 @@ function OutboundPicker({ active }: { active: string }) {
       qc.invalidateQueries({ queryKey: ['groups'] })
     },
   })
-  const delay = (n: NodeItem) => {
-    const r = n.tests.real ?? n.tests.tcp
-    if (!r) return n.protocol
-    const v = testView(n.tests.real ? 'real' : 'tcp', r)
-    return `${n.protocol} · ${v.text}`
-  }
   const options = [
-    ...(groups.data ?? []).map((g) => ({ value: `group:${g.id}`, label: `[组] ${g.name}`, hint: `${g.members.length} 个节点` })),
-    ...(nodes.data ?? []).filter((n) => !n.stale).map((n) => ({ value: n.id, label: n.name, hint: delay(n) })),
+    ...(groups.data ?? []).map((g) => ({
+      value: `group:${g.id}`,
+      label: (
+        <span className="inline-flex items-center gap-1.5">
+          <Badge tone="accent">节点组</Badge>
+          {g.name}
+        </span>
+      ),
+      text: `[节点组] ${g.name}`,
+      hint: `${g.members.length} 个节点`,
+    })),
+    ...(nodes.data ?? []).filter((n) => !n.stale).map((n) => ({ value: n.id, label: rich(n, true), text: nl(n) })),
   ]
   if (!options.length)
     return (
@@ -440,7 +459,7 @@ function OutboundPicker({ active }: { active: string }) {
     )
   return (
     <div className="flex items-center gap-2">
-      <Select
+      <RichSelect
         className="min-w-0 flex-1"
         value={active}
         placeholder="选择节点或节点组"

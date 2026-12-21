@@ -275,7 +275,8 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) (any, error
 type statItem struct {
 	Tag  string `json:"tag"`
 	Name string `json:"name"`
-	Kind string `json:"kind"` // node | direct | block | dns | inbound
+	Sub  string `json:"sub,omitempty"` // node: subscription name
+	Kind string `json:"kind"`          // node | direct | block | dns | inbound
 	Up   int64  `json:"up"`
 	Down int64  `json:"down"`
 }
@@ -285,14 +286,16 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	names := map[string]string{}
+	names, subs := map[string]string{}, map[string]string{}
 	inNames := map[string]string{xray.TagTProxy: "透明代理", xray.TagDNSIn: "DNS 劫持", xray.TagHelper: "PGM 内部"}
 	s.St.View(func(d *store.Data) {
-		for _, n := range d.Nodes {
-			names[xray.NodeTag(n.ID)] = n.Name
+		for id, l := range d.NodeLabels() {
+			names[xray.NodeTag(id)], subs[xray.NodeTag(id)] = l.Short(), l.Tag
 		}
 		for _, ib := range d.Inbounds {
-			inNames[xray.InboundTag(ib.ID)] = "入站 " + ib.Name
+			for _, t := range xray.InboundTags(ib) {
+				inNames[t] = "入站 " + ib.Name
+			}
 		}
 	})
 	outs, ins := []statItem{}, []statItem{}
@@ -309,7 +312,7 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) (any, error) {
 		it := statItem{Tag: tag, Up: v.Up, Down: v.Down}
 		switch {
 		case strings.HasPrefix(tag, "node-"):
-			it.Kind, it.Name = "node", names[tag]
+			it.Kind, it.Name, it.Sub = "node", names[tag], subs[tag]
 			if it.Name == "" {
 				it.Name = "(已删除的节点)"
 			}
@@ -325,7 +328,17 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) (any, error) {
 		}
 		outs = append(outs, it)
 	}
-	sort.Slice(outs, func(i, j int) bool { return outs[i].Up+outs[i].Down > outs[j].Up+outs[j].Down })
+	// Equal traffic (e.g. all zero) must keep a stable order: input comes from a map.
+	sort.Slice(outs, func(i, j int) bool {
+		a, b := outs[i], outs[j]
+		if ta, tb := a.Up+a.Down, b.Up+b.Down; ta != tb {
+			return ta > tb
+		}
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		return a.Tag < b.Tag
+	})
 	sort.Slice(ins, func(i, j int) bool { return ins[i].Tag < ins[j].Tag })
 	return map[string]any{"running": s.Svc.Running(), "time": time.Now().UnixMilli(),
 		"proxy":     map[string]int64{"up": proxy.Up, "down": proxy.Down},

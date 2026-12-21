@@ -22,6 +22,7 @@ type Conn struct {
 	In      string `json:"in"`  // inbound tag
 	Out     string `json:"out"` // outbound tag
 	Rule    bool   `json:"rule"`
+	Proc    string `json:"proc,omitempty"` // client mode: owning process (Windows)
 	// Tag of the matched routing rule is not logged by Xray; Rule tells whether
 	// a rule matched ("->") or the default route was used (">>").
 }
@@ -94,6 +95,9 @@ func (c *ConnLog) Feed(line string) bool {
 	cn, ok := ParseConn(line)
 	if !ok {
 		return false
+	}
+	if cn.In != "helper-in" && cn.In != "api" && !strings.HasPrefix(cn.In, "probe-") {
+		cn.Proc = lookupProcess(cn.Network, cn.Src)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()

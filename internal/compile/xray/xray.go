@@ -54,28 +54,87 @@ var ErrNoSelection = errors.New("尚未选择全局节点或节点组")
 // NodeTag is the outbound tag of a node.
 func NodeTag(id string) string { return "node-" + id }
 
-// InboundTag is the tag of a local proxy inbound.
+// InboundTag is the tag of a local proxy inbound (the first listen address).
 func InboundTag(id string) string { return "in-" + id }
+
+// InboundTags are the tags of all Xray inbounds of one local proxy inbound:
+// one per listen address (Xray listens on a single address per inbound).
+func InboundTags(ib *store.Inbound) []string {
+	n := len(ib.Addrs())
+	tags := make([]string, n)
+	for i := range tags {
+		tags[i] = InboundTag(ib.ID)
+		if i > 0 {
+			tags[i] += "~" + strconv.Itoa(i)
+		}
+	}
+	return tags
+}
+
+// BaseInboundID maps an inbound tag ("in-<id>" or "in-<id>~2") to <id>; ""
+// when it is not a local proxy inbound.
+func BaseInboundID(tag string) string {
+	id, ok := strings.CutPrefix(tag, "in-")
+	if !ok {
+		return ""
+	}
+	id, _, _ = strings.Cut(id, "~")
+	return id
+}
 
 // GroupTag is the balancer tag of a group.
 func GroupTag(id string) string { return "group-" + id }
 
 type compiler struct {
-	in        Input
-	nodes     map[string]*node.Node
-	outbounds []any
-	added     map[string]bool
-	balancers []any
-	balAdded  map[string]bool
-	observe   []string
+	in         Input
+	nodes      map[string]*node.Node
+	outbounds  []any
+	added      map[string]bool
+	balancers  []any
+	balAdded   map[string]bool
+	observe    []string
+	probes     map[string]int // node ID -> loopback probe port
+	probeOrder []string
+	fo         []FailoverGroup
+	anyMember  string // Xray refuses to start balancers without an observatory
 	// guardDNS: the WFP "dns" leak guard can be enabled (the domestic DNS is
 	// reached over HTTPS, not port 53).
 	guardDNS bool
 }
 
+// ProbePrefix tags the loopback SOCKS inbounds PGM uses to health-check the
+// members of failover groups (one per node, routed to that node only).
+const ProbePrefix = "probe-"
+
+// FailoverMember is one node of a failover group, with the loopback port
+// that reaches it alone.
+type FailoverMember struct {
+	NodeID    string
+	OutTag    string
+	ProbePort int
+}
+
+// FailoverGroup describes a compiled failover balancer; Members are in priority order.
+type FailoverGroup struct {
+	ID      string
+	Name    string
+	Tag     string // balancer tag
+	Check   store.FailoverCheck
+	Members []FailoverMember
+}
+
+// Info is what the compiler learned that the runtime needs.
+type Info struct{ Failover []FailoverGroup }
+
 // Build renders the full config.
 func Build(in Input) ([]byte, error) {
-	c := &compiler{in: in, nodes: map[string]*node.Node{}, added: map[string]bool{}, balAdded: map[string]bool{}}
+	b, _, err := BuildInfo(in)
+	return b, err
+}
+
+// BuildInfo renders the full config and the runtime information (failover groups).
+func BuildInfo(in Input) ([]byte, *Info, error) {
+	c := &compiler{in: in, nodes: map[string]*node.Node{}, added: map[string]bool{}, balAdded: map[string]bool{}, probes: map[string]int{}}
 	for _, n := range in.Nodes {
 		c.nodes[n.ID] = n
 	}
@@ -93,7 +152,7 @@ func Build(in Input) ([]byte, error) {
 	// The proxy target must resolve first so that it becomes the first outbound.
 	proxy, err := c.proxyTarget()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	directSock := m{"mark": OutboundMark}
 	if ds := directStrategy(s); ds != "" {
@@ -113,7 +172,15 @@ func Build(in Input) ([]byte, error) {
 	}
 	rules, err := c.rules(proxy)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	// Probe inbounds reach one node each; they come right after the API rule.
+	if len(c.probeOrder) > 0 {
+		var pr []any
+		for _, id := range c.probeOrder {
+			pr = append(pr, rule(target{"outboundTag": NodeTag(id)}, "inboundTag", []string{ProbePrefix + id}))
+		}
+		rules = append(rules[:1], append(pr, rules[1:]...)...)
 	}
 	routing := m{"domainStrategy": "IPIfNonMatch", "rules": rules}
 	if len(c.balancers) > 0 {
@@ -126,7 +193,7 @@ func Build(in Input) ([]byte, error) {
 	cfg := m{
 		"log":      logCfg,
 		"dns":      c.dns(),
-		"inbounds": c.inbounds(),
+		"inbounds": append(c.inbounds(), c.probeInbounds()...),
 		// Xray's API object; the "api" inbound is routed to it.
 		"api":   m{"tag": TagAPI, "services": []string{"StatsService", "RoutingService"}},
 		"stats": m{},
@@ -134,6 +201,9 @@ func Build(in Input) ([]byte, error) {
 			"statsInboundUplink": true, "statsInboundDownlink": true}},
 		"outbounds": c.outbounds,
 		"routing":   routing,
+	}
+	if len(c.observe) == 0 && c.anyMember != "" {
+		c.observe = []string{c.anyMember} // required by Xray as soon as there is any balancer
 	}
 	if len(c.observe) > 0 {
 		cfg["observatory"] = m{"subjectSelector": c.observe, "probeURL": s.TestURL,
@@ -145,7 +215,8 @@ func Build(in Input) ([]byte, error) {
 	if c.guardDNS {
 		useXrayDNS(c.outbounds, guardStrategy(s))
 	}
-	return json.MarshalIndent(cfg, "", "  ")
+	b, err := json.MarshalIndent(cfg, "", "  ")
+	return b, &Info{Failover: c.fo}, err
 }
 
 // guardStrategy: without IPv6 in the TUN an AAAA answer would just hang.
@@ -298,13 +369,14 @@ func (c *compiler) group(id string) (target, error) {
 	if err != nil {
 		return nil, err
 	}
-	var tags []string
+	var tags, okIDs []string
 	for _, nid := range ids {
 		t, err := c.node(nid)
 		if err != nil {
 			continue // an unusable member must not take the whole group down
 		}
 		tags = append(tags, t["outboundTag"].(string))
+		okIDs = append(okIDs, nid)
 	}
 	if len(tags) == 0 {
 		return nil, fmt.Errorf("节点组 %q 没有可用节点", g.Name)
@@ -314,14 +386,51 @@ func (c *compiler) group(id string) (target, error) {
 	case "leastPing":
 		c.observe = append(c.observe, tags...)
 	case "random", "roundRobin":
+	case "failover":
+		// The balancer is only a switch: PGM health-checks the members and
+		// pins the balancer to the best one (`xray api bo`), no restart needed.
+		strategy = "random"
+		fg := FailoverGroup{ID: g.ID, Name: g.Name, Tag: tag}
+		if g.Check != nil {
+			fg.Check = *g.Check
+		}
+		fg.Check = fg.Check.Norm(c.in.Settings.TestURL)
+		for i, nid := range okIDs {
+			fg.Members = append(fg.Members, FailoverMember{NodeID: nid, OutTag: tags[i], ProbePort: c.probePort(nid)})
+		}
+		c.fo = append(c.fo, fg)
 	default:
 		strategy = "leastPing"
 		c.observe = append(c.observe, tags...)
+	}
+	if c.anyMember == "" {
+		c.anyMember = tags[0]
 	}
 	c.balancers = append(c.balancers, m{"tag": tag, "selector": tags,
 		"strategy": m{"type": strategy}, "fallbackTag": tags[0]})
 	c.balAdded[tag] = true
 	return target{"balancerTag": tag}, nil
+}
+
+// probePort gives each node a stable loopback port (ProbePort + order of
+// first use), so the rendered config is identical between renders.
+func (c *compiler) probePort(nodeID string) int {
+	if p, ok := c.probes[nodeID]; ok {
+		return p
+	}
+	p := c.in.Settings.ProbePort + len(c.probeOrder)
+	c.probes[nodeID] = p
+	c.probeOrder = append(c.probeOrder, nodeID)
+	return p
+}
+
+func (c *compiler) probeInbounds() []any {
+	var out []any
+	for _, id := range c.probeOrder {
+		out = append(out, m{"tag": ProbePrefix + id, "listen": "127.0.0.1", "port": c.probes[id],
+			"protocol": "socks", "settings": m{"auth": "noauth", "udp": false}})
+	}
+	return out
 }
 
 func rule(t target, kv ...any) m {
@@ -360,7 +469,9 @@ func (c *compiler) rules(proxy target) ([]any, error) {
 	r = append(r, rule(direct, "inboundTag", []string{TagDNS}, "ip", []string{"geoip:private"}))
 	r = append(r, rule(proxy, "inboundTag", []string{TagDNS}))
 	r = append(r, rule(proxy, "inboundTag", []string{TagHelper}))
-	// Local proxy inbounds with a fixed exit; the others follow the rules below.
+	// Local proxy inbounds with a fixed exit. Split ones get a private copy of
+	// the routing tail whose "proxy" is the inbound's own node/group; the
+	// others send everything to the exit.
 	for _, ib := range c.in.Inbounds {
 		if !ib.Enabled || ib.Target == "" {
 			continue
@@ -369,9 +480,32 @@ func (c *compiler) rules(proxy target) ([]any, error) {
 		if err != nil {
 			return nil, fmt.Errorf("代理入站 %q: %w", ib.Name, err)
 		}
-		r = append(r, rule(t, "inboundTag", []string{InboundTag(ib.ID)}))
+		tag := InboundTags(ib)
+		if ib.Split && ib.Target != store.TargetDirect && ib.Target != store.TargetBlock {
+			tail, err := c.tail(t)
+			if err != nil {
+				return nil, err
+			}
+			for _, x := range tail {
+				x.(m)["inboundTag"] = tag
+			}
+			r = append(r, tail...)
+			continue
+		}
+		r = append(r, rule(t, "inboundTag", tag))
 	}
+	tail, err := c.tail(proxy)
+	if err != nil {
+		return nil, err
+	}
+	return append(r, tail...), nil
+}
 
+// tail is the part of the routing table shared by every entrance: device
+// control, blocking, user rules, private bypass and the proxy-mode rules.
+func (c *compiler) tail(proxy target) ([]any, error) {
+	s := c.in.Settings
+	var r []any
 	for _, d := range c.in.Devices {
 		if !d.Enabled {
 			continue
@@ -622,7 +756,7 @@ func (c *compiler) inbounds() []any {
 		if !ib.Enabled {
 			continue
 		}
-		in = append(in, LocalInbound(ib, sniff))
+		in = append(in, LocalInbounds(ib, sniff)...)
 	}
 	if s.TunOn() {
 		in = append(in, tunInbound(s, sniff, c.guardDNS))
@@ -666,8 +800,20 @@ func tunInbound(s store.Settings, sniff m, guardDNS bool) m {
 	return m{"tag": TagTun, "protocol": "tun", "settings": set, "sniffing": sniff}
 }
 
-// LocalInbound renders a user-defined SOCKS/HTTP/mixed inbound.
-func LocalInbound(ib *store.Inbound, sniff m) m {
+// LocalInbounds renders a user-defined SOCKS/HTTP/mixed inbound: one Xray
+// inbound per listen address.
+func LocalInbounds(ib *store.Inbound, sniff m) []any {
+	var out []any
+	for i, addr := range ib.Addrs() {
+		in := localInbound(ib, sniff)
+		in["listen"] = addr
+		in["tag"] = InboundTags(ib)[i]
+		out = append(out, in)
+	}
+	return out
+}
+
+func localInbound(ib *store.Inbound, sniff m) m {
 	set := m{}
 	auth := ib.User != ""
 	switch ib.Protocol {
@@ -686,11 +832,7 @@ func LocalInbound(ib *store.Inbound, sniff m) m {
 	if proto == "" {
 		proto = "mixed"
 	}
-	listen := ib.Listen
-	if listen == "" {
-		listen = "0.0.0.0"
-	}
-	return m{"tag": InboundTag(ib.ID), "port": ib.Port, "listen": listen, "protocol": proto, "settings": set, "sniffing": sniff}
+	return m{"port": ib.Port, "protocol": proto, "settings": set, "sniffing": sniff}
 }
 
 // BuildProbe renders a config with one local SOCKS inbound per node (127.0.0.1:ports[i])

@@ -15,6 +15,7 @@ import { cn } from '../shared/lib/cn'
 import { Segmented } from '../components/Segmented'
 import { api, type DeviceItem, type DeviceMode, type MutateResp, type StatusData } from '../lib/api'
 import { notifySaved, onError } from '../lib/notify'
+import { useDirty } from '../lib/useDirty'
 
 const MODES: { value: DeviceMode; label: string; hint: string }[] = [
   { value: 'proxy', label: '跟随分流', hint: '按代理模式与分流规则处理' },
@@ -34,6 +35,7 @@ export default function Devices() {
   const status = useQuery({ queryKey: ['status'], queryFn: () => api<StatusData>('/api/status') })
   const [dlg, setDlg] = useState<{ open: boolean; index?: number }>({ open: false })
   const [form, setForm] = useState<DeviceItem>(emptyDev)
+  const dirty = useDirty(form, dlg.open)
   const list = devices.data ?? []
   const defMode = status.data?.default_device_mode ?? 'proxy'
 
@@ -139,7 +141,7 @@ export default function Devices() {
         open={dlg.open}
         onOpenChange={(open) => setDlg((d) => ({ ...d, open }))}
         title={dlg.index !== undefined ? '编辑设备' : '添加设备'}
-        dirty={!!(form.name || form.addr)}
+        dirty={dirty}
         busy={put.isPending}
         footer={
           <Button

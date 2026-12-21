@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"pgm/internal/notify"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +36,7 @@ func (s *Server) AutoRefresh(ctx context.Context) {
 			return
 		case <-tick.C:
 		}
+		s.checkSubExpiry()
 		for name := range taskNames {
 			if next := s.nextRun(name); !next.IsZero() && !time.Now().Before(next) {
 				s.runTask(ctx, name)
@@ -240,4 +243,30 @@ func (s *Server) runSchedule(w http.ResponseWriter, r *http.Request) (any, error
 	}
 	go s.runTask(context.Background(), name)
 	return nil, nil
+}
+
+// checkSubExpiry raises sub.expiring for subscriptions that end within a week
+// or have used 90% of their traffic (the event's own throttle makes it daily).
+func (s *Server) checkSubExpiry() {
+	type warn struct{ id, name, why string }
+	var ws []warn
+	s.St.View(func(d *store.Data) {
+		for _, x := range d.Subscriptions {
+			if x.Expire > 0 {
+				if left := time.Until(time.Unix(x.Expire, 0)); left < 7*24*time.Hour {
+					why := "将在 " + time.Unix(x.Expire, 0).Format("2006-01-02") + " 到期"
+					if left <= 0 {
+						why = "已于 " + time.Unix(x.Expire, 0).Format("2006-01-02") + " 到期"
+					}
+					ws = append(ws, warn{x.ID + "/expire", x.Name, why})
+				}
+			}
+			if x.Total > 0 && float64(x.Upload+x.Download) >= 0.9*float64(x.Total) {
+				ws = append(ws, warn{x.ID + "/quota", x.Name, "流量已用 " + strconv.Itoa(int(100*float64(x.Upload+x.Download)/float64(x.Total))) + "%"})
+			}
+		}
+	})
+	for _, w := range ws {
+		s.Svc.Notify.Emit(notify.Event{Type: "sub.expiring", Key: w.id, Title: "订阅提醒: " + w.name, Msg: "订阅「" + w.name + "」" + w.why + "。"})
+	}
 }

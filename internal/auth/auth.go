@@ -8,7 +8,10 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -146,21 +149,66 @@ func SetCredentials(st *store.Store, user, pw string, allowWeak bool) error {
 	return st.Update(func(d *store.Data) error { d.Auth = a; return nil })
 }
 
-// Sessions is an in-memory session table (a restart logs everyone out).
+// Sessions is the session table. It lives in memory; Persist additionally
+// keeps it on disk (hashed tokens) so a restart does not log anyone out.
 type Sessions struct {
-	mu  sync.Mutex
-	m   map[string]time.Time
-	ttl time.Duration
+	mu   sync.Mutex
+	m    map[string]time.Time // key: sha256(token)
+	ttl  time.Duration
+	path string
 }
 
 func NewSessions(ttl time.Duration) *Sessions { return &Sessions{m: map[string]time.Time{}, ttl: ttl} }
+
+// TTL is the lifetime of a new session.
+func (s *Sessions) TTL() time.Duration { s.mu.Lock(); defer s.mu.Unlock(); return s.ttl }
+
+// SetTTL changes the lifetime of sessions created from now on.
+func (s *Sessions) SetTTL(d time.Duration) { s.mu.Lock(); s.ttl = d; s.mu.Unlock() }
+
+func key(tok string) string {
+	h := sha256.Sum256([]byte(tok))
+	return hex.EncodeToString(h[:])
+}
+
+// Persist loads the sessions stored in path and saves every later change there.
+func (s *Sessions) Persist(path string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.path = path
+	var m map[string]time.Time
+	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &m) == nil {
+		now := time.Now()
+		for k, exp := range m {
+			if now.Before(exp) {
+				s.m[k] = exp
+			}
+		}
+	}
+}
+
+// save writes the table (caller holds s.mu); failures only cost the persistence.
+func (s *Sessions) save() {
+	if s.path == "" {
+		return
+	}
+	b, err := json.Marshal(s.m)
+	if err != nil {
+		return
+	}
+	tmp := s.path + ".tmp"
+	if os.WriteFile(tmp, b, 0o600) == nil {
+		_ = os.Rename(tmp, s.path)
+	}
+}
 
 func (s *Sessions) New() string {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	tok := base64.RawURLEncoding.EncodeToString(b)
 	s.mu.Lock()
-	s.m[tok] = time.Now().Add(s.ttl)
+	s.m[key(tok)] = time.Now().Add(s.ttl)
+	s.save()
 	s.mu.Unlock()
 	return tok
 }
@@ -168,19 +216,21 @@ func (s *Sessions) New() string {
 func (s *Sessions) Valid(tok string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	exp, ok := s.m[tok]
+	k := key(tok)
+	exp, ok := s.m[k]
 	if !ok {
 		return false
 	}
 	if time.Now().After(exp) {
-		delete(s.m, tok)
+		delete(s.m, k)
+		s.save()
 		return false
 	}
 	return true
 }
 
-func (s *Sessions) Delete(tok string) { s.mu.Lock(); delete(s.m, tok); s.mu.Unlock() }
-func (s *Sessions) Clear()            { s.mu.Lock(); s.m = map[string]time.Time{}; s.mu.Unlock() }
+func (s *Sessions) Delete(tok string) { s.mu.Lock(); delete(s.m, key(tok)); s.save(); s.mu.Unlock() }
+func (s *Sessions) Clear()            { s.mu.Lock(); s.m = map[string]time.Time{}; s.save(); s.mu.Unlock() }
 
 // Limiter allows `max` failed attempts per key within `window`.
 type Limiter struct {

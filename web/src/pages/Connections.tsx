@@ -51,13 +51,15 @@ export default function Connections() {
     last.current = d.last
   }, [poll.data])
 
+  const hasProc = useMemo(() => items.some((c) => c.proc), [items])
+
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase()
     return items.filter(
       (c) =>
         (!hideSelf || !c.self) &&
         (kind === 'all' || (kind === 'proxy' ? c.kind === 'node' : c.kind === kind)) &&
-        (!needle || `${c.host} ${c.src} ${c.out} ${c.in} ${c.port}`.toLowerCase().includes(needle)),
+        (!needle || `${c.host} ${c.src} ${c.out} ${c.in} ${c.port} ${c.proc ?? ''}`.toLowerCase().includes(needle)),
     )
   }, [items, kind, q, hideSelf])
 
@@ -84,7 +86,7 @@ export default function Connections() {
     }
   }
   const exportCsv = () => {
-    const rows = shown.map((c) => [fmtTime(c.t), c.src, c.net, c.host, c.port, c.in, c.out, c.rule ? '规则' : '默认'].join(','))
+    const rows = shown.map((c) => [fmtTime(c.t), c.src, c.proc ?? '', c.net, c.host, c.port, c.proc ?? '', c.in, c.out, c.rule ? '规则' : '默认'].join(','))
     const blob = new Blob(['\ufeff时间,来源,协议,目标,端口,入站,出站,路由\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
@@ -169,6 +171,7 @@ export default function Connections() {
               <tr>
                 <th className="px-3 py-2 font-medium">时间</th>
                 <th className="px-3 py-2 font-medium">来源</th>
+                {hasProc && <th className="px-3 py-2 font-medium">应用</th>}
                 <th className="px-3 py-2 font-medium">目标</th>
                 <th className="px-3 py-2 font-medium">入站</th>
                 <th className="px-3 py-2 font-medium">出口</th>
@@ -180,6 +183,7 @@ export default function Connections() {
                 <tr key={c.id} className="border-t border-border/60 hover:bg-surface-hover">
                   <td className="whitespace-nowrap px-3 py-1.5 font-mono text-muted">{fmtTime(c.t)}</td>
                   <td className="whitespace-nowrap px-3 py-1.5 font-mono">{c.src}</td>
+                  {hasProc && <td className="whitespace-nowrap px-3 py-1.5">{c.proc ?? ''}</td>}
                   <td className="px-3 py-1.5">
                     <span className="break-all font-mono">
                       {c.host}

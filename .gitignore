@@ -5,3 +5,6 @@ web/node_modules
 internal/httpapi/static/*
 !internal/httpapi/static/.keep
 .pnpm-store/
+.remember/
+.claude/
+web/tsconfig.tsbuildinfo

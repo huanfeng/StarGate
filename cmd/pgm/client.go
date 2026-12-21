@@ -66,6 +66,7 @@ func cmdClient(st *store.Store) error {
 	gw := gateway.New()
 	svc := service.New(st, gw, logs)
 	srv := httpapi.New(st, svc, gw, allowWeak())
+	srv.UseDesktopSessions(filepath.Dir(st.Path()))
 	if elevate.Supported() {
 		srv.Elevate = func() error {
 			exe, err := os.Executable()
@@ -90,6 +91,9 @@ func cmdClient(st *store.Store) error {
 	}()
 	go srv.AutoRefresh(ctx)
 	go svc.Maintain(ctx)
+	svc.Notify.Boot(time.Now())
+	go svc.Notify.Run(ctx)
+	defer svc.Notify.Shutdown()
 	fmt.Fprintf(logw, "[pgm] 客户端模式启动,管理界面 http://%s (版本 %s)\n", loopback(listen), version.Version)
 
 	if st.D.Settings.Enabled {

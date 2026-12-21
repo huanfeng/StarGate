@@ -247,6 +247,8 @@ func (s *Service) sampleLoop(ctx context.Context) {
 		case now := <-tick.C:
 			if s.Running() {
 				s.sampleOnce(now)
+				s.watchPorts(now)
+				s.watchExit(now)
 			} else {
 				s.Traffic.Forget()
 				s.mu.Lock()

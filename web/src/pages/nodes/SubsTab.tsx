@@ -13,6 +13,7 @@ import { Switch } from '../../shared/ui/switch'
 import { api, formatBytes, type SubItem } from '../../lib/api'
 import { onError } from '../../lib/notify'
 import { ScheduleCard } from '../../components/ScheduleCard'
+import { useDirty } from '../../lib/useDirty'
 
 type Form = { name: string; url: string; user_agent: string; exclude: string; via_proxy: boolean }
 const emptyForm: Form = { name: '', url: '', user_agent: '', exclude: '', via_proxy: false }
@@ -53,6 +54,7 @@ export function SubsTab() {
   const { confirm: ask, confirmNode } = useConfirm()
   const [dlg, setDlg] = useState<{ open: boolean; id?: string }>({ open: false })
   const [form, setForm] = useState<Form>(emptyForm)
+  const dirty = useDirty(form, dlg.open)
   const subs = useQuery({ queryKey: ['subs'], queryFn: () => api<SubItem[]>('/api/subscriptions') })
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['subs'] })
@@ -94,7 +96,7 @@ export function SubsTab() {
     onSettled: refresh,
   })
   const openEdit = (s?: SubItem) => {
-    setForm(s ? { name: s.name, url: '', user_agent: s.user_agent, exclude: s.exclude, via_proxy: s.via_proxy } : emptyForm)
+    setForm(s ? { name: s.name, url: s.url, user_agent: s.user_agent, exclude: s.exclude, via_proxy: s.via_proxy } : emptyForm)
     setDlg({ open: true, id: s?.id })
   }
 
@@ -120,7 +122,7 @@ export function SubsTab() {
               {s.exclude && <Badge>过滤: {s.exclude}</Badge>}
             </div>
             <div className="mt-0.5 text-xs text-muted">
-              {s.host} · {s.updated ? `更新于 ${new Date(s.updated).toLocaleString()}` : '尚未更新'}
+              <span className="break-all">{s.url || s.host}</span> · {s.updated ? `更新于 ${new Date(s.updated).toLocaleString()}` : '尚未更新'}
             </div>
             <Usage s={s} />
             {s.last_error && <div className="mt-1 break-all text-xs text-danger">{s.last_error}</div>}
@@ -150,8 +152,8 @@ export function SubsTab() {
         open={dlg.open}
         onOpenChange={(open) => setDlg((d) => ({ ...d, open }))}
         title={dlg.id ? '编辑订阅' : '添加订阅'}
-        description="订阅地址可能包含令牌,保存后界面只显示域名。"
-        dirty={!!(form.name || form.url)}
+        description="地址原样保存和显示,修改时可看到现有内容。"
+        dirty={dirty}
         busy={save.isPending}
         footer={
           <Button variant="primary" loading={save.isPending} disabled={!dlg.id && !form.url.trim()} onClick={() => save.mutate()}>
@@ -163,7 +165,7 @@ export function SubsTab() {
           <Field label="名称">
             <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="可留空,默认用域名" />
           </Field>
-          <Field label="订阅地址" required={!dlg.id} hint={dlg.id ? '留空表示不修改' : undefined}>
+          <Field label="订阅地址" required={!dlg.id} hint={undefined}>
             <Input
               value={form.url}
               onChange={(e) => setForm({ ...form, url: e.target.value })}

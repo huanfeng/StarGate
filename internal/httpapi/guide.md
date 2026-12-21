@@ -35,6 +35,8 @@ PGM(Proxy Gateway Manager)是 Xray 的管理前端,有两种运行模式:
 
 只想让某些网段完全不进 Xray:设置里的 `extra_bypass`(CIDR 列表)。
 
+- **入站出口与分流**:入站 `target` 为空=完全跟随分流规则;`direct`=全部直连;`proxy`/`node:<id>`/`group:<id>` 默认=该入站全部流量走此出口(无分流)。若同时设 `split:true`,则该入站也按完整分流规则(局域网/国内直连、广告屏蔽、自定义规则、代理模式)处理,规则里的 `proxy` 指该入站所选节点/组(规则里显式指定的节点仍优先)。无法解析的域名会回落到全局节点。
+
 ## 4. 客户端模式要点(Windows)
 
 - **系统代理**:`system_proxy` = `set`(运行时指向所选入站,停止时恢复)/`clear`/`keep`。入口入站 `sys_proxy_inbound` 必须是启用的 mixed/http 入站,且不能被删除/停用。
@@ -74,3 +76,27 @@ DNS 规则的实际内容在 `running_config.dns.servers`,路由在 `running_con
 - 节点分享链接、订阅地址、备份文件(`/api/backup`、`/api/nodes/{id}/link`)含凭据:只给用户本人,不要外传。`/api/diagnose` 已脱敏,可以分享。
 - 在没有后路时不要开启 TUN 或改网关/防火墙相关设置:先确认有办法回滚(本机控制台、`POST /api/proxy/disable`、停止 PGM 即恢复系统代理和 TUN)。
 - 修改前先 `GET /api/backup` 保存(仅用户本地),或确认 `GET /api/changes` 能撤销(`POST /api/revert`)。
+
+## 节点组与故障转移
+
+- 节点组和单个节点平级:全局出口、分流规则、代理入站的出口都可以选 `group:<id>`。
+- 策略 `strategy`:`failover`(故障转移:`nodes` 的顺序即优先级,用第一个可用节点)、`leastPing`(延迟最低)、`roundRobin` / `random`(负载均衡)。
+- 故障转移参数 `check`(都可省略用默认值):`url`(检测地址,默认测速设置里的连通性地址)、`interval`(检测当前节点的间隔秒,默认 30)、`timeout`(单次超时秒,默认 8)、`fails`(连续失败几次切换,默认 3)、`no_failback`(true=恢复后不自动切回)、`cooldown`(切回前的冷却秒,默认 300)。
+- 只有被使用且已应用的故障转移组才会运行检测。`GET /api/failover` 返回各组当前节点、成员健康和最近的切换记录;`POST /api/groups/{id}/check` 立即检测;`POST /api/groups/{id}/switch` 手动固定到某节点。切换通过 Xray API 完成,不重启。
+- 所有成员全部不可用时保持当前节点不变,只记录日志。
+
+## 端口冲突
+
+- 启动或重新加载前会检查所有监听端口;被其他程序占用时拒绝启动,错误里写明占用的端口、入站名,Windows 上还会写出进程名和 PID(如 `v2rayN.exe`)。
+- Windows 上 `0.0.0.0:端口` 与 `127.0.0.1:端口` 可以同时绑定而不报错,更具体的地址会收走连接,所以运行中每 20 秒复查一次;发现其他进程监听了 PGM 的端口,`GET /api/status` 的 `service.warnings` 会列出,托盘图标变为警告色。
+
+## 监听地址
+- 代理入站默认只监听 `127.0.0.1`(入站默认没有认证)。`listens` 可多选:每个地址对应一个 Xray 入站(标签 `in-<id>`、`in-<id>~N`),分流规则与统计按入站合并。
+- `0.0.0.0` / `::` 为通配,不能与同协议族的具体地址并存。`GET /api/netaddrs` 列出本机网卡地址供选择;只想对某个网段开放时选该网卡的地址,不要选 `0.0.0.0`。
+
+## 通知(飞书 / Webhook)
+- 配置 `GET/PUT /api/notify`,**立即生效、不进入「待应用」**。组成:通道(飞书自定义机器人 / 通用 Webhook,可带签名密钥、最低级别、是否经 PGM 代理发送)、事件开关与级别、节流窗口、补发保留时长。
+- 事件(级别 info/warn/error,可逐项改级别):`service.start`、`service.abnormal`(上次未正常退出;消息里区分进程崩溃与机器重启)、`service.stop`(默认关)、`xray.crash`、`proxy.error`、`port.conflict`、`node.down`/`node.recovered`(仅单节点出口;每 45 秒经内部代理检测,连续 3 次失败)、`failover.switch`、`failover.alldown`、`sub.failed`、`sub.expiring`(默认每天最多一次)、`auth.blocked`。
+- 节流:同一事件+对象在窗口内(默认 300 秒)只发一条,被压下的次数合并进下一条(`count`)。
+- 补发:发送失败(网络不通、5xx、429)的消息留在 `notify.json` 队列里,30 秒起指数退避重试(最长 10 分钟),重启后继续;超过保留时长(默认 24 小时)放弃。消息带原始发生时间,延迟送达的标记 `delayed`/「补发」。配置错误(4xx、飞书签名错误)不重试,直接记为失败。
+- 状态与历史:`GET /api/notify/status`;测试:`POST /api/notify/test`。Webhook 的负载:`{event,level,title,message,key,time,host,count,delayed,data}`,设了密钥则带 `X-PGM-Timestamp` 与 `X-PGM-Signature`(HMAC-SHA256 十六进制,内容 `时间戳 + "." + 请求体`)。

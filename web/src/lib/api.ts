@@ -89,6 +89,7 @@ export interface SubItem {
   id: string
   name: string
   host: string
+  url: string
   user_agent: string
   updated: string
   last_error: string
@@ -100,16 +101,53 @@ export interface SubItem {
   total: number
   expire: number
 }
+export interface FailoverCheck {
+  url?: string
+  interval?: number
+  timeout?: number
+  fails?: number
+  no_failback?: boolean
+  cooldown?: number
+}
+export interface FOMember {
+  node_id: string
+  name: string
+  known: boolean
+  ok: boolean
+  ms?: number
+  error?: string
+  at?: number
+}
+export interface FOState {
+  group_id: string
+  name: string
+  current: string
+  fails: number
+  since: number
+  down: boolean
+  check: FailoverCheck
+  members: FOMember[]
+}
+export interface FOEvent {
+  t: number
+  group_id: string
+  group: string
+  from: string
+  to: string
+  reason: string
+}
 export interface GroupItem {
   id: string
   name: string
   nodes?: string[]
   filter?: string
-  strategy: 'leastPing' | 'random' | 'roundRobin'
+  strategy: 'leastPing' | 'failover' | 'random' | 'roundRobin'
+  check?: FailoverCheck
   members: NodeItem[]
   active: boolean
   selected?: string
   error?: string
+  failover?: FOState
 }
 export interface RuleItem {
   id?: string
@@ -130,10 +168,12 @@ export interface InboundItem {
   enabled: boolean
   protocol: 'mixed' | 'socks' | 'http'
   listen: string
+  listens?: string[]
   port: number
   user?: string
   pass?: string
   target?: string
+  split?: boolean
 }
 export interface Schedule {
   enabled: boolean
@@ -173,7 +213,7 @@ export interface StatusData {
   inbound_ports: number[]
   default_device_mode: 'proxy' | 'direct'
   active_node?: NodeItem
-  active_group?: { id: string; name: string; strategy: string }
+  active_group?: { id: string; name: string; strategy: string; current?: string; current_id?: string }
   run_mode: RunMode
   tun: boolean
   system_proxy_mode: SysProxyMode
@@ -185,6 +225,7 @@ export interface StatusData {
     xray_listening: boolean
     started_at?: string
     last_error?: string
+    warnings?: string[]
     run_mode: RunMode
     system_proxy?: 'on' | 'off' | 'other' | 'unsupported'
     proxy_addr?: string
@@ -203,6 +244,7 @@ export interface Conn {
   out: string
   kind: 'node' | 'direct' | 'block' | 'dns' | 'other'
   rule: boolean
+  proc?: string
   self: boolean
 }
 export interface ConnData {
@@ -265,6 +307,7 @@ export interface SettingsData {
 export interface StatItem {
   tag: string
   name: string
+  sub?: string
   kind: 'node' | 'direct' | 'block' | 'dns' | 'inbound'
   up: number
   down: number
@@ -327,6 +370,7 @@ export interface MutateResp {
   restarted?: boolean
   applied?: boolean
   pending?: boolean
+  held?: boolean // 已保存,但因为还有其他待应用的更改,没有自动应用
   reload_error?: string
 }
 
@@ -388,6 +432,7 @@ export function testSortKey(kind: TestKind, r?: TestResult): number {
 /** 修改成功后的统一提示 */
 export function reloadNote(r: MutateResp | undefined, ok: string): { ok: boolean; msg: string } {
   if (r?.reload_error) return { ok: false, msg: `已保存,但应用失败: ${r.reload_error}` }
+  if (r?.held) return { ok: true, msg: `${ok}。还有其他未应用的更改,请在顶部确认后一起应用` }
   if (r?.pending) return { ok: true, msg: `${ok},点击顶部「应用」后生效` }
   return { ok: true, msg: r?.restarted ? `${ok},已应用` : ok }
 }
@@ -395,6 +440,7 @@ export function reloadNote(r: MutateResp | undefined, ok: string): { ok: boolean
 export interface TrafficItem {
   tag: string
   name: string
+  sub?: string
   kind: 'node' | 'direct'
   up: number
   down: number
@@ -411,4 +457,62 @@ export interface TrafficData {
   items: TrafficItem[]
   daily: TrafficDay[]
   reset: string
+}
+
+export type NotifyLevel = 'info' | 'warn' | 'error'
+export interface NotifyChannel {
+  id: string
+  name: string
+  type: 'feishu' | 'webhook'
+  url: string
+  secret?: string
+  enabled: boolean
+  min_level?: NotifyLevel
+  via_proxy?: boolean
+}
+export interface NotifyConfig {
+  enabled: boolean
+  channels: NotifyChannel[]
+  events?: Record<string, { enabled: boolean; level?: NotifyLevel }>
+  throttle?: number
+  max_age?: number
+}
+export interface NotifyDef {
+  type: string
+  name: string
+  desc: string
+  group: string
+  level: NotifyLevel
+  default: boolean
+  throttle?: number
+}
+export interface NotifyQueueItem {
+  id: string
+  channel: string
+  channel_name: string
+  event: { type: string; title?: string; message: string; time: string }
+  level: NotifyLevel
+  tries: number
+  next: string
+  last_error?: string
+}
+export interface NotifyRecord {
+  time: string
+  channel: string
+  type: string
+  level: NotifyLevel
+  title: string
+  result: 'sent' | 'failed' | 'dropped'
+  error?: string
+  tries?: number
+  delayed?: boolean
+}
+export interface NotifyStatus {
+  queue: NotifyQueueItem[]
+  history: NotifyRecord[]
+}
+export interface NotifyData {
+  config: NotifyConfig
+  catalog: NotifyDef[]
+  status: NotifyStatus
 }

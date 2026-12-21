@@ -47,7 +47,9 @@ export default function Traffic() {
     onError,
     onSettled: () => qc.invalidateQueries({ queryKey: ['traffic'] }),
   })
-  const items = [...(q.data?.items ?? [])].sort((a, b) => b.up + b.down - (a.up + a.down))
+  const items = [...(q.data?.items ?? [])].sort(
+    (a, b) => b.up + b.down - (a.up + a.down) || (a.name ?? '').localeCompare(b.name ?? '') || a.tag.localeCompare(b.tag),
+  )
   const nodes = items.filter((x) => x.kind === 'node')
   const direct = items.find((x) => x.kind === 'direct')
   const proxyUp = nodes.reduce((s, x) => s + x.up, 0)
@@ -86,7 +88,10 @@ export default function Traffic() {
         {nodes.length === 0 && <div className="p-6 text-center text-sm text-muted">{q.isLoading ? '加载中…' : '这个时间段内没有流量记录'}</div>}
         {nodes.map((x) => (
           <div key={x.tag} className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2 text-sm last:border-b-0">
-            <span className="min-w-[10rem] flex-1 truncate font-medium">{x.name}</span>
+            <span className="flex min-w-[10rem] flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 font-medium">
+              {x.sub && <Badge tone="accent">{x.sub}</Badge>}
+              <span className="break-all">{x.name}</span>
+            </span>
             <span className="w-28 tabular-nums text-muted">↑ {formatBytes(x.up)}</span>
             <span className="w-28 tabular-nums text-muted">↓ {formatBytes(x.down)}</span>
             <Badge>{formatBytes(x.up + x.down)}</Badge>

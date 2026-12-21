@@ -26,6 +26,7 @@ import (
 	"pgm/internal/elevate"
 	"pgm/internal/engine"
 	"pgm/internal/gateway"
+	"pgm/internal/notify"
 	"pgm/internal/procattr"
 	"pgm/internal/ra"
 	"pgm/internal/store"
@@ -33,6 +34,7 @@ import (
 
 type Status struct {
 	Running   bool      `json:"running"`
+	Warnings  []string  `json:"warnings,omitempty"` // e.g. a port another program also listens on
 	Rules     bool      `json:"rules_loaded"`
 	Listening bool      `json:"xray_listening"`
 	StartedAt time.Time `json:"started_at,omitzero"`
@@ -52,6 +54,7 @@ type Service struct {
 	Logs    *LogBuf
 	Conns   *ConnLog
 	Traffic *Traffic
+	Notify  *notify.Manager
 
 	mu      sync.Mutex
 	running bool
@@ -62,6 +65,15 @@ type Service struct {
 	cfg     []byte // currently running xray config
 	plan0   gateway.Plan
 	applied *store.Data // data snapshot of the running configuration
+
+	xr       *engine.Xray // the supervised Xray (for its PID)
+	warnings []string     // port conflicts found while running
+	ownPorts map[int]bool // ports of the running config (Restart clears cfg, not this)
+	portAt   time.Time
+	exitW    exitWatch
+	foMu     sync.Mutex
+	fo       *failover
+	foEvents []FOEvent
 
 	raCancel context.CancelFunc
 	raDone   chan struct{}
@@ -79,6 +91,15 @@ func New(st *store.Store, gw *gateway.Gateway, logs *LogBuf) *Service {
 	s := &Service{st: st, gw: gw, Logs: logs, Conns: NewConnLog(3000),
 		Traffic: NewTraffic(filepath.Join(filepath.Dir(st.Path()), "traffic.json"))}
 	logs.SetSink(s.Conns.Feed)
+	host, _ := os.Hostname()
+	s.Notify = notify.New(filepath.Dir(st.Path()), host,
+		func() (n store.Notify) { st.View(func(d *store.Data) { n = d.Notify }); return },
+		func() string {
+			if s.Running() {
+				return s.HelperAddr()
+			}
+			return ""
+		})
 	return s
 }
 
@@ -137,19 +158,21 @@ func (s *Service) settings() (d store.Settings) {
 }
 
 // render builds the xray config for the current settings and active node.
-func (s *Service) render() ([]byte, store.Settings, error) {
+func (s *Service) render() ([]byte, *xray.Info, store.Settings, error) {
 	var set store.Settings
 	var cfg []byte
+	var info *xray.Info
 	var err error
 	s.st.View(func(d *store.Data) {
 		set = d.Settings
-		cfg, err = xray.Build(xray.FromData(d))
+		cfg, info, err = xray.BuildInfo(xray.FromData(d))
 	})
-	return cfg, set, err
+	return cfg, info, set, err
 }
 
 func (s *Service) fail(err error) error {
 	s.lastErr = err.Error()
+	s.Notify.Emit(notify.Event{Type: "proxy.error", Key: err.Error(), Msg: err.Error()})
 	s.Logs.Logf("错误: " + err.Error())
 	return err
 }
@@ -167,6 +190,9 @@ func (s *Service) stageConfig(cfg []byte, set store.Settings) (*engine.Xray, str
 		return nil, "", err
 	}
 	x := &engine.Xray{Bin: set.XrayBin, Config: next, AssetDir: set.AssetDir, Log: s.Logs}
+	x.OnExit = func(err error, ran time.Duration) {
+		s.Notify.Emit(notify.Event{Type: "xray.crash", Msg: fmt.Sprintf("Xray 意外退出(运行了 %s): %v。PGM 会自动重启它。", ran.Round(time.Second), err)})
+	}
 	if err := x.Test(); err != nil {
 		return nil, "", err
 	}
@@ -209,7 +235,7 @@ func (s *Service) Start() error {
 }
 
 func (s *Service) startLocked() error {
-	cfg, set, err := s.render()
+	cfg, info, set, err := s.render()
 	if err != nil {
 		return s.fail(err)
 	}
@@ -219,6 +245,12 @@ func (s *Service) startLocked() error {
 	x, final, err := s.stageConfig(cfg, set)
 	if err != nil {
 		return s.fail(err)
+	}
+	// Nothing of ours is listening yet: any listener on our ports is foreign.
+	var uses []portUse
+	s.st.View(func(d *store.Data) { uses = portUses(cfg, d) })
+	if cs := findConflicts(uses, nil, 0); len(cs) > 0 {
+		return s.fail(conflictError(cs))
 	}
 	if err := os.Rename(x.Config, final); err != nil {
 		return s.fail(err)
@@ -248,7 +280,7 @@ func (s *Service) startLocked() error {
 			return s.fail(err)
 		}
 	}
-	s.cancel, s.done, s.cfg = cancel, done, cfg
+	s.cancel, s.done, s.cfg, s.xr, s.ownPorts = cancel, done, cfg, x, portSet(uses)
 	s.markApplied()
 	s.running, s.started, s.lastErr = true, time.Now(), ""
 	if client {
@@ -257,6 +289,7 @@ func (s *Service) startLocked() error {
 		s.Logs.Logf("透明代理已启用")
 	}
 	s.syncSysProxy()
+	s.startFailover(info, set)
 	return nil
 }
 
@@ -283,6 +316,8 @@ func (s *Service) stopLocked() error {
 		err = s.gw.Clear(s.plan())
 		s.gwUsed = false
 	}
+	s.stopFailover()
+	s.xr, s.warnings, s.ownPorts = nil, nil, nil
 	s.restoreSysProxy() // before Xray goes away, so apps never point at a dead port
 	if s.running {
 		s.account(time.Now()) // do not lose what ran since the last sample
@@ -392,7 +427,7 @@ func (s *Service) Pending() bool {
 	if !s.running {
 		return false
 	}
-	cfg, set, err := s.render()
+	cfg, _, set, err := s.render()
 	if err != nil || !bytes.Equal(cfg, s.cfg) {
 		return true
 	}
@@ -430,7 +465,7 @@ func (s *Service) Reload() (bool, error) {
 	if !s.running {
 		return false, nil
 	}
-	cfg, set, err := s.render()
+	cfg, info, set, err := s.render()
 	if err != nil {
 		return false, s.fail(err)
 	}
@@ -463,6 +498,13 @@ func (s *Service) Reload() (bool, error) {
 	if err != nil {
 		return false, s.fail(fmt.Errorf("新配置未通过校验,保持原配置运行: %w", err))
 	}
+	// New ports must be free (the ones the running Xray holds are ours).
+	var newUses []portUse
+	s.st.View(func(d *store.Data) { newUses = portUses(cfg, d) })
+	if cs := findConflicts(newUses, s.ownPorts, 0); len(cs) > 0 {
+		return false, s.fail(fmt.Errorf("新配置未应用,保持原配置运行: %w", conflictError(cs)))
+	}
+	s.stopFailover()
 	s.cancel()
 	<-s.done
 	if err := os.Rename(x.Config, final); err != nil {
@@ -472,7 +514,7 @@ func (s *Service) Reload() (bool, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { x.Supervise(ctx); close(done) }()
-	s.cancel, s.done, s.cfg = cancel, done, cfg
+	s.cancel, s.done, s.cfg, s.xr, s.ownPorts = cancel, done, cfg, x, portSet(newUses)
 	if err := waitReady(set, 20*time.Second); err != nil {
 		return true, s.fail(err)
 	}
@@ -483,6 +525,7 @@ func (s *Service) Reload() (bool, error) {
 	}
 	s.markApplied()
 	s.syncSysProxy()
+	s.startFailover(info, set)
 	s.lastErr = ""
 	s.Logs.Logf("配置已重新加载")
 	return true, nil
@@ -492,7 +535,7 @@ func (s *Service) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	set := s.settings()
-	st := Status{Running: s.running, StartedAt: s.started, LastError: s.lastErr, Mode: set.RunMode, Elevated: elevate.IsElevated()}
+	st := Status{Warnings: append([]string(nil), s.warnings...), Running: s.running, StartedAt: s.started, LastError: s.lastErr, Mode: set.RunMode, Elevated: elevate.IsElevated()}
 	if s.applied != nil {
 		st.Tun = s.applied.Settings.TunOn()
 	}
@@ -504,6 +547,13 @@ func (s *Service) Status() Status {
 		st.Listening = engine.WaitListening(set.TProxyPort, 50*time.Millisecond) == nil
 	}
 	return st
+}
+
+func (s *Service) xrayPID() int {
+	if s.xr == nil {
+		return 0
+	}
+	return s.xr.PID()
 }
 
 // Restart forces an Xray restart even if the config is unchanged (e.g. after

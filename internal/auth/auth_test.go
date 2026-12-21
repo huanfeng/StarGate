@@ -1,8 +1,11 @@
 package auth
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"pgm/internal/store"
 )
@@ -65,5 +68,34 @@ func TestLimiter(t *testing.T) {
 	}
 	if !l.Blocked("ip") || l.Blocked("other") {
 		t.Fatal("limiter")
+	}
+}
+
+func TestSessionsPersistAcrossRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sessions.json")
+	a := NewSessions(time.Hour)
+	a.Persist(path)
+	tok := a.New()
+	gone := a.New()
+	a.Delete(gone)
+
+	b := NewSessions(time.Hour) // "restart"
+	b.Persist(path)
+	if !b.Valid(tok) {
+		t.Fatal("session must survive a restart")
+	}
+	if b.Valid(gone) {
+		t.Fatal("deleted session came back")
+	}
+	if raw, _ := os.ReadFile(path); strings.Contains(string(raw), tok) {
+		t.Fatal("tokens must be stored hashed")
+	}
+	a.SetTTL(time.Millisecond)
+	short := a.New()
+	time.Sleep(5 * time.Millisecond)
+	c := NewSessions(time.Hour)
+	c.Persist(path)
+	if c.Valid(short) {
+		t.Fatal("expired session must not be restored")
 	}
 }

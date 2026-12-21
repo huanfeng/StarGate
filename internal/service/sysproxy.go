@@ -20,8 +20,22 @@ func LocalProxyAddr(d *store.Data) string {
 	if ib == nil {
 		return ""
 	}
-	host := ib.Listen
-	if host == "" || host == "0.0.0.0" || host == "::" {
+	// Loopback if the inbound listens there (or everywhere); else its first address.
+	host := ""
+	for _, a := range ib.Addrs() {
+		ip := net.ParseIP(a)
+		switch {
+		case ip == nil:
+		case ip.IsLoopback() || ip.IsUnspecified():
+			host = "127.0.0.1"
+		case host == "":
+			host = a
+		}
+		if host == "127.0.0.1" {
+			break
+		}
+	}
+	if host == "" {
 		host = "127.0.0.1"
 	}
 	return net.JoinHostPort(host, strconv.Itoa(ib.Port))

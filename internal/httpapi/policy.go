@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"pgm/internal/compile/xray"
+	"pgm/internal/service"
 	"pgm/internal/store"
 )
 
@@ -16,10 +18,11 @@ import (
 
 type groupView struct {
 	*store.Group
-	Members  []nodeView `json:"members"`
-	Active   bool       `json:"active"`
-	Selected string     `json:"selected,omitempty"` // node ID currently chosen by the balancer
-	Error    string     `json:"error,omitempty"`
+	Members  []nodeView       `json:"members"`
+	Active   bool             `json:"active"`
+	Selected string           `json:"selected,omitempty"` // node ID currently chosen by the balancer
+	Error    string           `json:"error,omitempty"`
+	Failover *service.FOState `json:"failover,omitempty"` // live state while the group is in use
 }
 
 func (s *Server) listGroups(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -45,15 +48,28 @@ func (s *Server) listGroups(w http.ResponseWriter, r *http.Request) (any, error)
 	// The balancer only exists when the group is in use by the running config.
 	if s.Svc.Running() {
 		for i := range out {
+			if out[i].Strategy == "failover" {
+				continue
+			}
 			if tags, err := s.Svc.BalancerSelects(xray.GroupTag(out[i].ID)); err == nil && len(tags) > 0 {
 				out[i].Selected = strings.TrimPrefix(tags[0], "node-")
+			}
+		}
+		for _, st := range s.Svc.FailoverStatus() {
+			for i := range out {
+				if out[i].ID == st.GroupID {
+					st := st
+					out[i].Failover, out[i].Selected = &st, st.Current
+				}
 			}
 		}
 	}
 	return out, nil
 }
 
-func validStrategy(s string) bool { return s == "leastPing" || s == "random" || s == "roundRobin" }
+func validStrategy(s string) bool {
+	return s == "leastPing" || s == "failover" || s == "random" || s == "roundRobin"
+}
 
 func (s *Server) saveGroup(w http.ResponseWriter, r *http.Request) (any, error) {
 	var in store.Group
@@ -69,6 +85,16 @@ func (s *Server) saveGroup(w http.ResponseWriter, r *http.Request) (any, error) 
 	}
 	if !validStrategy(in.Strategy) {
 		return nil, bad("未知的策略")
+	}
+	if in.Strategy != "failover" {
+		in.Check = nil
+	} else if in.Check != nil {
+		if in.Check.URL != "" {
+			if u, err := url.Parse(in.Check.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				return nil, bad("检测地址必须是 http(s) URL")
+			}
+		}
+		in.Check.URL = strings.TrimSpace(in.Check.URL)
 	}
 	if _, err := regexp.Compile(in.Filter); err != nil {
 		return nil, bad("过滤表达式无效: " + err.Error())
@@ -321,4 +347,24 @@ func (s *Server) putDevices(w http.ResponseWriter, r *http.Request) (any, error)
 func validCIDR4(v string) bool {
 	ip, _, err := net.ParseCIDR(v)
 	return err == nil && ip.To4() != nil
+}
+
+// ---- failover ----
+
+func (s *Server) failoverEvents(w http.ResponseWriter, r *http.Request) (any, error) {
+	return map[string]any{"events": s.Svc.FailoverEvents(), "groups": s.Svc.FailoverStatus()}, nil
+}
+
+func (s *Server) failoverCheck(w http.ResponseWriter, r *http.Request) (any, error) {
+	return nil, s.Svc.FailoverCheck(r.PathValue("id"))
+}
+
+func (s *Server) failoverSwitch(w http.ResponseWriter, r *http.Request) (any, error) {
+	var in struct {
+		Node string `json:"node"`
+	}
+	if err := decode(r, &in); err != nil {
+		return nil, err
+	}
+	return nil, s.Svc.FailoverSwitch(r.PathValue("id"), in.Node)
 }

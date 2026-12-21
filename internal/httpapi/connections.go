@@ -20,6 +20,7 @@ type connView struct {
 	Out     string `json:"out"`
 	Kind    string `json:"kind"` // node | direct | block | dns | other
 	Rule    bool   `json:"rule"` // a routing rule matched (false = default route)
+	Proc    string `json:"proc,omitempty"`
 	Self    bool   `json:"self"` // PGM's own traffic (checks, tests)
 }
 
@@ -37,10 +38,12 @@ func (s *Server) listConns(w http.ResponseWriter, r *http.Request) (any, error) 
 	s.St.View(func(d *store.Data) {
 		enabled = !d.Settings.NoAccessLog
 		for _, ib := range d.Inbounds {
-			inNames[xray.InboundTag(ib.ID)] = ib.Name
+			for _, t := range xray.InboundTags(ib) {
+				inNames[t] = ib.Name
+			}
 		}
-		for _, n := range d.Nodes {
-			outNames[xray.NodeTag(n.ID)] = n.Name
+		for id, l := range nodeLabels(d) {
+			outNames[xray.NodeTag(id)] = l
 		}
 	})
 	name := func(m map[string]string, tag string) string {
@@ -63,7 +66,7 @@ func (s *Server) listConns(w http.ResponseWriter, r *http.Request) (any, error) 
 			kind = "dns"
 		}
 		out = append(out, connView{ID: c.ID, Time: c.Time, Src: c.Src, Network: c.Network, Host: c.Host, Port: c.Port,
-			In: name(inNames, c.In), Out: name(outNames, c.Out), Kind: kind, Rule: c.Rule, Self: c.In == xray.TagHelper || c.In == xray.TagAPI})
+			In: name(inNames, c.In), Out: name(outNames, c.Out), Kind: kind, Rule: c.Rule, Proc: c.Proc, Self: c.In == xray.TagHelper || c.In == xray.TagAPI || strings.HasPrefix(c.In, xray.ProbePrefix)})
 	}
 	return map[string]any{"enabled": enabled, "running": s.Svc.Running(), "items": out, "last": last}, nil
 }

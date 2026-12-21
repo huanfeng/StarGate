@@ -41,6 +41,7 @@ type App interface {
 	AutoLoginURL(base string) string
 	SetTun(on bool) error
 	Relaunch() error
+	RestartService() error
 }
 
 type Options struct {
@@ -82,6 +83,9 @@ type tray struct {
 	status   *systray.MenuItem
 	speed    *systray.MenuItem
 	toggle   *systray.MenuItem
+	sysMenu  *systray.MenuItem
+	modeMenu *systray.MenuItem
+	restart  *systray.MenuItem
 	sysItems []*systray.MenuItem
 	modeItem []*systray.MenuItem
 	exitMenu *systray.MenuItem
@@ -129,26 +133,15 @@ func (t *tray) ready() {
 	t.speed = systray.AddMenuItem("速度: -", "")
 	t.speed.Disable()
 	systray.AddSeparator()
-	t.toggle = systray.AddMenuItem("启动代理", "启动/停止 Xray")
+	// Service group: start/stop/restart and what needs the service itself
+	// (TUN), kept apart from the configuration choices below.
+	t.toggle = systray.AddMenuItem("启动服务", "启动/停止代理服务(Xray)")
 	on(t.toggle, func() {
 		s := t.o.App.Snapshot()
 		t.do(func() error { return t.o.App.SetEnabled(!s.Status.Running) })
 	})
-
-	sys := systray.AddMenuItem("系统代理", "")
-	for _, m := range sysModes {
-		it := sys.AddSubMenuItemCheckbox(m.label, "", false)
-		key := m.key
-		on(it, func() { t.do(func() error { return t.o.SetSystemProxy(key) }) })
-		t.sysItems = append(t.sysItems, it)
-	}
-	mode := systray.AddMenuItem("代理模式", "")
-	for _, m := range modes {
-		it := mode.AddSubMenuItemCheckbox(m.label, "", false)
-		key := m.key
-		on(it, func() { t.do(func() error { return t.o.App.SetProxyMode(key) }) })
-		t.modeItem = append(t.modeItem, it)
-	}
+	t.restart = systray.AddMenuItem("重启服务", "停止后重新启动代理服务,用于排查问题")
+	on(t.restart, func() { t.do(t.o.App.RestartService) })
 	t.tunItem = systray.AddMenuItemCheckbox("TUN 模式", "接管本机所有流量(需要管理员权限)", false)
 	on(t.tunItem, func() {
 		s := t.o.App.Snapshot()
@@ -157,6 +150,25 @@ func (t *tray) ready() {
 	t.elevItem = systray.AddMenuItem("以管理员身份重新启动", "TUN 模式需要管理员权限")
 	on(t.elevItem, func() { t.do(t.o.App.Relaunch) })
 	t.elevItem.Hide()
+	systray.AddSeparator()
+
+	// Configuration group.
+	t.sysMenu = systray.AddMenuItem("系统代理", "")
+	sys := t.sysMenu
+	for _, m := range sysModes {
+		it := sys.AddSubMenuItemCheckbox(m.label, "", false)
+		key := m.key
+		on(it, func() { t.do(func() error { return t.o.SetSystemProxy(key) }) })
+		t.sysItems = append(t.sysItems, it)
+	}
+	t.modeMenu = systray.AddMenuItem("代理模式", "")
+	mode := t.modeMenu
+	for _, m := range modes {
+		it := mode.AddSubMenuItemCheckbox(m.label, "", false)
+		key := m.key
+		on(it, func() { t.do(func() error { return t.o.App.SetProxyMode(key) }) })
+		t.modeItem = append(t.modeItem, it)
+	}
 	t.exitMenu = systray.AddMenuItem("出口节点", "")
 	systray.AddSeparator()
 	open := systray.AddMenuItem("打开管理界面", "")
@@ -296,7 +308,11 @@ func (t *tray) update() {
 		}
 		via = strings.Join(parts, " + ")
 	}
-	if errMsg != "" {
+	warn := ""
+	if len(s.Status.Warnings) > 0 {
+		warn = s.Status.Warnings[0]
+	}
+	if errMsg != "" || warn != "" {
 		icon = "warn"
 	}
 	if icon != t.icon {
@@ -317,13 +333,16 @@ func (t *tray) update() {
 	exit := s.ActiveNam
 	if exit == "" {
 		exit = "未选择"
+	} else if s.ActiveVia != "" {
+		exit += " → " + s.ActiveVia // the node a group is really using
 	}
-	line := fmt.Sprintf("%s · %s · %s", state, modeLabel(s.ProxyMode), exit)
-	if via != "" {
-		line = fmt.Sprintf("%s · %s · %s · %s", state, via, modeLabel(s.ProxyMode), exit)
-	}
+	// System proxy, mode and exit show their current value in their own menu
+	// titles below, so the status line only says whether the service runs.
+	line := state
 	if errMsg != "" {
 		line = "错误: " + firstLine(errMsg)
+	} else if warn != "" {
+		line = "警告: " + warn
 	}
 	t.status.SetTitle(truncate(line, 60))
 	// Tooltip (Windows keeps ~127 characters): most useful lines first.
@@ -341,9 +360,9 @@ func (t *tray) update() {
 	t.speed.SetTitle(speedLine)
 	systray.SetTooltip(truncate(tip, 126))
 	if s.Status.Running {
-		t.toggle.SetTitle("停止代理")
+		t.toggle.SetTitle("停止服务")
 	} else {
-		t.toggle.SetTitle("启动代理")
+		t.toggle.SetTitle("启动服务")
 	}
 	for i, m := range sysModes {
 		check(t.sysItems[i], s.SysProxy == m.key)
@@ -368,7 +387,29 @@ func (t *tray) update() {
 		t.elevItem.Hide()
 	}
 	t.syncExits(s)
-	t.exitMenu.SetTitle(truncate("出口: "+exit, 40))
+	t.exitMenu.SetTitle(truncate("出口: "+exit, 44))
+	t.modeMenu.SetTitle("代理模式: " + modeLabel(s.ProxyMode))
+	t.sysMenu.SetTitle("系统代理: " + sysProxyText(s))
+}
+
+// sysProxyText describes the OS proxy state for the menu title.
+func sysProxyText(s httpapi.Snapshot) string {
+	switch s.Status.SystemProxy {
+	case "on":
+		return "已开启"
+	case "other":
+		return "使用其他代理"
+	}
+	switch s.SysProxy {
+	case "set":
+		if s.Status.Running {
+			return "自动设置(未生效)"
+		}
+		return "自动设置(启动后开启)"
+	case "clear":
+		return "已清除"
+	}
+	return "不改变"
 }
 
 // syncExits rebuilds the exit submenu when the node/group list changed and
