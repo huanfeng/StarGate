@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"pgm/internal/socks"
+	"stargate/internal/socks"
 )
 
 // UDPThrough relays a DNS query to target through the SOCKS proxy (tests UDP
@@ -96,7 +96,7 @@ func HTTPCheck(ctx context.Context, proxy, url string, timeout time.Duration) (R
 	if err != nil {
 		return Result{Err: err.Error()}, 0
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) pgm-check")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) stargate-check")
 	start := time.Now()
 	resp, err := cl.Do(req)
 	if err != nil {

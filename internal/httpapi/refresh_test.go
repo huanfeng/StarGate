@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"pgm/internal/store"
+	"stargate/internal/store"
 )
 
 func TestRefreshSubsMergesNodes(t *testing.T) {

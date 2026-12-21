@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"pgm/internal/compile/xray"
-	"pgm/internal/service"
-	"pgm/internal/store"
+	"stargate/internal/compile/xray"
+	"stargate/internal/service"
+	"stargate/internal/store"
 )
 
 // ---- groups ----

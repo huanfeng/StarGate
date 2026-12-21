@@ -88,7 +88,7 @@ function SpeedTile({ label, up, down, totalUp, totalDown }: { label: string; up:
 }
 
 const SYS_STATE: Record<string, string> = {
-  on: '已指向 PGM',
+  on: '已指向 StarGate',
   off: '未设置',
   other: '指向其他程序',
   unsupported: '当前系统不支持自动设置',

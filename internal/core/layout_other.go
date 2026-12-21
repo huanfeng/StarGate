@@ -9,9 +9,9 @@ import (
 
 const exeName = "xray"
 
-const unmanagedMsg = "Xray 不是由 PGM 安装的(路径不是 .../current/xray),请手动更新"
+const unmanagedMsg = "Xray 不是由 StarGate 安装的(路径不是 .../current/xray),请手动更新"
 
-// managedRoot returns /opt/pgm/xray for /opt/pgm/xray/current/xray.
+// managedRoot returns /opt/stargate/xray for /opt/stargate/xray/current/xray.
 func managedRoot(bin string) (string, bool) {
 	dir := filepath.Dir(bin)
 	if filepath.Base(dir) != "current" || filepath.Base(bin) != exeName {
@@ -29,7 +29,7 @@ func activate(root, bin, staging, ver string) error {
 		return err
 	}
 	link := filepath.Join(root, "current")
-	tmp := link + ".pgm-new"
+	tmp := link + ".stargate-new"
 	os.Remove(tmp)
 	if err := os.Symlink(ver, tmp); err != nil {
 		return err

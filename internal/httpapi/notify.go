@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"pgm/internal/notify"
-	"pgm/internal/store"
+	"stargate/internal/notify"
+	"stargate/internal/store"
 )
 
 func (s *Server) getNotify(w http.ResponseWriter, r *http.Request) (any, error) {

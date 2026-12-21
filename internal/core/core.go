@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"pgm/internal/procattr"
+	"stargate/internal/procattr"
 )
 
 type File struct {
@@ -35,7 +35,7 @@ type File struct {
 type Status struct {
 	XrayPath    string `json:"xray_path"`
 	XrayVersion string `json:"xray_version"`
-	Managed     bool   `json:"managed"` // installed under PGM's versioned layout (updatable)
+	Managed     bool   `json:"managed"` // installed under StarGate's versioned layout (updatable)
 	Geo         []File `json:"geo"`
 }
 
@@ -87,7 +87,7 @@ func downloadP(ctx context.Context, cl *http.Client, url string, max int64, stag
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "pgm")
+	req.Header.Set("User-Agent", "stargate")
 	resp, err := cl.Do(req)
 	if err != nil {
 		return nil, err
@@ -142,7 +142,7 @@ func sha256From(text string) string {
 }
 
 func writeAtomic(path string, data []byte, mode os.FileMode) error {
-	tmp := path + ".pgm-new"
+	tmp := path + ".stargate-new"
 	if err := os.WriteFile(tmp, data, mode); err != nil {
 		return err
 	}
@@ -157,7 +157,7 @@ type Meta struct {
 	Updated string `json:"updated,omitempty"`
 }
 
-const metaFile = ".pgm-meta.json"
+const metaFile = ".stargate-meta.json"
 
 func readMeta(dir string) map[string]Meta {
 	m := map[string]Meta{}
@@ -186,7 +186,7 @@ func LatestTag(ctx context.Context, cl *http.Client, url string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", "pgm")
+	req.Header.Set("User-Agent", "stargate")
 	resp, err := c.Do(req)
 	if err != nil {
 		return "", err

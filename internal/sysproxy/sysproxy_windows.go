@@ -22,7 +22,7 @@ func notify() {
 	internetSetOption.Call(0, optRefresh, 0, 0)
 }
 
-// Set enables the per-user proxy "host:port" (HTTP/HTTPS through PGM's
+// Set enables the per-user proxy "host:port" (HTTP/HTTPS through StarGate's
 // mixed/http inbound) with the given bypass list.
 func Set(server, bypass string) error {
 	k, _, err := registry.CreateKey(registry.CURRENT_USER, keyPath, registry.SET_VALUE)

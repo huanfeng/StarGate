@@ -14,10 +14,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"pgm/internal/node"
-	"pgm/internal/probe"
-	"pgm/internal/store"
-	"pgm/internal/sub"
+	"stargate/internal/node"
+	"stargate/internal/probe"
+	"stargate/internal/store"
+	"stargate/internal/sub"
 )
 
 type nodeView struct {

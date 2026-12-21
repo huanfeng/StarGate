@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"pgm/internal/store"
+	"stargate/internal/store"
 )
 
 type trafficItem struct {

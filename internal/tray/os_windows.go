@@ -11,13 +11,13 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"pgm/internal/elevate"
+	"stargate/internal/elevate"
 
 	"golang.org/x/sys/windows/registry"
 )
 
 const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
-const runName = "PGM"
+const runName = "StarGate"
 
 func openBrowser(url string) error {
 	// Not explorer.exe: it mishandles URLs with a query string (opens a
@@ -39,7 +39,7 @@ func doubleClickInterval() time.Duration {
 
 func autostartSupported() bool { return true }
 
-const taskName = "PGM"
+const taskName = "StarGate"
 
 func taskExists() bool {
 	cmd := exec.Command("schtasks", "/query", "/tn", taskName)
@@ -115,7 +115,7 @@ func PromoteAutostart() {
 	_ = setAutostart(true)
 }
 
-// createLogonTask registers PGM to start at logon with the highest
+// createLogonTask registers StarGate to start at logon with the highest
 // privileges, without the default battery / 72 hour limits of schtasks.
 func createLogonTask(exe string) error {
 	u, err := user.Current()
@@ -146,7 +146,7 @@ func createLogonTask(exe string) error {
 	for _, c := range u16 {
 		buf = append(buf, byte(c), byte(c>>8))
 	}
-	f, err := os.CreateTemp("", "pgm-task-*.xml")
+	f, err := os.CreateTemp("", "stargate-task-*.xml")
 	if err != nil {
 		return err
 	}

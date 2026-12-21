@@ -7,11 +7,11 @@ import (
 
 const exeName = "xray.exe"
 
-const unmanagedMsg = "Xray 不是由 PGM 安装的(目录中没有 .pgm-managed 标记),请手动更新或把 Xray 路径改为 PGM 默认目录"
+const unmanagedMsg = "Xray 不是由 StarGate 安装的(目录中没有 .stargate-managed 标记),请手动更新或把 Xray 路径改为 StarGate 默认目录"
 
-const marker = ".pgm-managed"
+const marker = ".stargate-managed"
 
-// managedRoot: PGM manages the directory of xray.exe when it carries the
+// managedRoot: StarGate manages the directory of xray.exe when it carries the
 // marker file, or when xray.exe does not exist yet (first install).
 func managedRoot(bin string) (string, bool) {
 	dir := filepath.Dir(bin)
@@ -46,5 +46,5 @@ func activate(root, bin, staging, ver string) error {
 		return err
 	}
 	os.Remove(old) // fails while the old Xray still runs; cleaned up next time
-	return os.WriteFile(filepath.Join(root, marker), []byte("managed by PGM\n"), 0o644)
+	return os.WriteFile(filepath.Join(root, marker), []byte("managed by StarGate\n"), 0o644)
 }

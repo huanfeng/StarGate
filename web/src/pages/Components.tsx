@@ -129,7 +129,7 @@ function ComponentCard({
           variant={remote?.r.update ? 'primary' : 'soft'}
           loading={running}
           disabled={!canUpdate}
-          tooltip={canUpdate ? '下载、校验并用当前配置验证通过后替换' : 'Xray 不是由 PGM 安装的,请手动更新'}
+          tooltip={canUpdate ? '下载、校验并用当前配置验证通过后替换' : 'Xray 不是由 StarGate 安装的,请手动更新'}
           onClick={() => update.mutate()}
         >
           <RefreshCw className="size-4" /> {running ? '更新中' : '更新'}
@@ -297,7 +297,7 @@ export default function ComponentsPage() {
             info={
               <>
                 <span className="break-all">{c.xray.path}</span>
-                {!c.xray.managed && <span>不是由 PGM 安装的 Xray,不能在线更新。</span>}
+                {!c.xray.managed && <span>不是由 StarGate 安装的 Xray,不能在线更新。</span>}
               </>
             }
           />
@@ -312,7 +312,7 @@ export default function ComponentsPage() {
           </div>
           <SourceSettings core={c} />
           <p className="px-1 text-xs text-muted">
-            PGM 版本 {c.pgm_version} · 规则数据目录 {c.asset_dir}
+            StarGate 版本 {c.stargate_version} · 规则数据目录 {c.asset_dir}
           </p>
         </>
       )}

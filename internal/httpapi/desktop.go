@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"pgm/internal/compile/xray"
-	"pgm/internal/service"
-	"pgm/internal/store"
+	"stargate/internal/compile/xray"
+	"stargate/internal/service"
+	"stargate/internal/store"
 )
 
 // This file holds the in-process API used by the desktop tray (client mode)
@@ -102,7 +102,7 @@ func loopbackHost(listen string) string {
 	return net.JoinHostPort(host, port)
 }
 
-// Relaunch restarts PGM elevated (tray: "以管理员身份重新启动").
+// Relaunch restarts StarGate elevated (tray: "以管理员身份重新启动").
 func (s *Server) Relaunch() error {
 	if s.Elevate == nil {
 		return errors.New("不支持提权重启")

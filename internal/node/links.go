@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-// Protocols lists the protocols PGM can compile, in UI order.
+// Protocols lists the protocols StarGate can compile, in UI order.
 var Protocols = []string{"vless", "vmess", "trojan", "ss", "hysteria2", "socks", "http"}
 
 // Transports and Securities accepted in Params["type"] / Params["security"].

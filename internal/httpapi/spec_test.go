@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"pgm/internal/node"
-	"pgm/internal/store"
+	"stargate/internal/node"
+	"stargate/internal/store"
 )
 
 // Every registered route must be documented, and every documented route must
@@ -39,7 +39,7 @@ func TestSpecGuideAndDiagnose(t *testing.T) {
 		}
 		resp.Body.Close()
 	}
-	if !strings.Contains(Guide(), "X-PGM") {
+	if !strings.Contains(Guide(), "X-StarGate") {
 		t.Fatal("guide must explain the auth header")
 	}
 	spec := a.ok("GET", "/api/spec", nil).(map[string]any)

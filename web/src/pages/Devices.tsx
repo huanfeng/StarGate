@@ -10,7 +10,7 @@ import { useDirty } from '../lib/useDirty'
 const MODES: { value: DeviceMode; label: string; hint: string }[] = [
   { value: 'proxy', label: '跟随分流', hint: '按代理模式与分流规则处理' },
   { value: 'global', label: '全局代理', hint: '除局域网外全部走代理' },
-  { value: 'direct', label: '直连', hint: '不经过 PGM,直接转发' },
+  { value: 'direct', label: '直连', hint: '不经过 StarGate,直接转发' },
   { value: 'block', label: '禁止联网', hint: '阻断该设备的外网访问' },
 ]
 const modeLabel = (m: DeviceMode) => MODES.find((x) => x.value === m)?.label ?? m
@@ -50,7 +50,9 @@ export default function Devices() {
         <div>
           <h2 className="font-semibold">未列出的设备</h2>
           <p className="mt-1 text-sm text-muted">
-            {defMode === 'proxy' ? '所有把网关指向本机的设备都经过 PGM(按分流规则处理)。' : '白名单模式:只有下方列表中的设备经过 PGM,其余设备直接转发。'}
+            {defMode === 'proxy'
+              ? '所有把网关指向本机的设备都经过 StarGate(按分流规则处理)。'
+              : '白名单模式:只有下方列表中的设备经过 StarGate,其余设备直接转发。'}
           </p>
         </div>
         <Segmented

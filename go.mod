@@ -1,4 +1,4 @@
-module pgm
+module stargate
 
 go 1.26.0
 

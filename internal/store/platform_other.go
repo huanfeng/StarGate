@@ -9,6 +9,6 @@ const ClientOnly = false
 const DefaultRunMode = RunGateway
 
 // DefaultDataPath is the state file location.
-func DefaultDataPath() string { return "/var/lib/pgm/state.json" }
+func DefaultDataPath() string { return "/var/lib/stargate/state.json" }
 
 func platformDefaults(s *Settings) {}

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"reflect"
 
-	"pgm/internal/node"
-	"pgm/internal/store"
+	"stargate/internal/node"
+	"stargate/internal/store"
 )
 
 // Configuration changes are saved immediately but applied on demand: the

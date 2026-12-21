@@ -9,7 +9,7 @@ import (
 
 func TestNFTScript(t *testing.T) {
 	s := NFTScript(Plan{TProxyPort: 12345, Mark: 1, Table: 100, UDP: true, Bypass: []string{"203.0.113.0/24"}})
-	for _, want := range []string{"delete table inet pgm", "203.0.113.0/24", "tproxy ip to :12345", "fib daddr type local return"} {
+	for _, want := range []string{"delete table inet stargate", "203.0.113.0/24", "tproxy ip to :12345", "fib daddr type local return"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("missing %q", want)
 		}

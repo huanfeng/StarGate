@@ -7,10 +7,10 @@ import { Segmented } from '../components/Segmented'
 import { api } from '../lib/api'
 import { onError } from '../lib/notify'
 type Level = 'debug' | 'info' | 'warning' | 'error'
-type Source = 'all' | 'pgm' | 'xray'
+type Source = 'all' | 'stargate' | 'xray'
 interface Line {
   raw: string
-  src: 'pgm' | 'xray'
+  src: 'stargate' | 'xray'
   level: Level
   time: string
   text: string
@@ -24,14 +24,14 @@ const LEVEL_CLASS: Record<Level, string> = {
   error: 'text-danger',
 }
 const XRAY_RE = /^(\d{4}\/\d\d\/\d\d )?(\d\d:\d\d:\d\d(?:\.\d+)?) \[(Debug|Info|Warning|Error)\] (.*)$/
-const PGM_RE = /^(\d\d:\d\d:\d\d) \[pgm\] (.*)$/
+const STARGATE_RE = /^(\d\d:\d\d:\d\d) \[stargate\] (.*)$/
 
 function parse(raw: string): Line {
-  let m = PGM_RE.exec(raw)
+  let m = STARGATE_RE.exec(raw)
   if (m) {
     const text = m[2]
     const level: Level = /^错误|失败|无法|未通过/.test(text) ? 'error' : /警告|提示/.test(text) ? 'warning' : 'info'
-    return { raw, src: 'pgm', level, time: m[1], text }
+    return { raw, src: 'stargate', level, time: m[1], text }
   }
   m = XRAY_RE.exec(raw)
   if (m) return { raw, src: 'xray', level: m[3].toLowerCase() as Level, time: m[2].slice(0, 8), text: m[4] }
@@ -100,7 +100,7 @@ export default function Logs() {
     const blob = new Blob([shown.map((l) => l.raw).join('\n') + '\n'], { type: 'text/plain;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `pgm-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.log`
+    a.download = `stargate-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.log`
     a.click()
     URL.revokeObjectURL(a.href)
     toast.success(`已导出 ${shown.length} 行`)
@@ -108,7 +108,7 @@ export default function Logs() {
 
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-3 p-4 md:p-6">
-      <TopBar title="日志" desc="PGM 事件与 Xray 输出。Xray 日志级别在「设置 → 高级」中调整(默认 warning,排查问题时改为 info)。" />
+      <TopBar title="日志" desc="StarGate 事件与 Xray 输出。Xray 日志级别在「设置 → 高级」中调整(默认 warning,排查问题时改为 info)。" />
       <div className="flex flex-wrap items-center gap-2">
         <Segmented
           size="sm"
@@ -116,7 +116,7 @@ export default function Logs() {
           onChange={setSource}
           options={[
             ['all', '全部'],
-            ['pgm', 'PGM'],
+            ['stargate', 'StarGate'],
             ['xray', 'Xray'],
           ]}
         />
@@ -167,8 +167,8 @@ export default function Logs() {
             shown.map((l, i) => (
               <div key={i} className={cn(wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre', 'flex gap-2', LEVEL_CLASS[l.level])}>
                 <span className="w-[4.5rem] shrink-0 text-muted">{l.time}</span>
-                <span className={cn('w-9 shrink-0 text-center text-[10px] uppercase leading-5', l.src === 'pgm' ? 'text-accent' : 'text-muted')}>
-                  {l.src === 'pgm' ? 'PGM' : 'XRAY'}
+                <span className={cn('w-16 shrink-0 text-center text-[10px] uppercase leading-5', l.src === 'stargate' ? 'text-accent' : 'text-muted')}>
+                  {l.src === 'stargate' ? 'StarGate' : 'XRAY'}
                 </span>
                 <span className="min-w-0">{l.text}</span>
               </div>

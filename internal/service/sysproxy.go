@@ -5,12 +5,12 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"pgm/internal/elevate"
 	"runtime"
+	"stargate/internal/elevate"
 	"strconv"
 
-	"pgm/internal/store"
-	"pgm/internal/sysproxy"
+	"stargate/internal/store"
+	"stargate/internal/sysproxy"
 )
 
 // LocalProxyAddr is the address the OS proxy should point at: the first
@@ -76,7 +76,7 @@ func (s *Service) syncSysProxy() {
 				s.Logs.Logf("系统代理已清除")
 			}
 		}
-	default: // keep: undo only what PGM itself set
+	default: // keep: undo only what StarGate itself set
 		s.restoreSysProxy()
 	}
 }
@@ -114,7 +114,7 @@ func (s *Service) sysProxyState() (string, string) {
 
 // CleanupSysProxy is called at startup when the proxy is not started
 // automatically: a previous crash may have left the OS proxy pointing at
-// PGM's (now dead) port, which would break all browsing.
+// StarGate's (now dead) port, which would break all browsing.
 func (s *Service) CleanupSysProxy() {
 	if !sysproxy.Supported() {
 		return

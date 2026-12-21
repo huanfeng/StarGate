@@ -28,7 +28,7 @@ func Ping(ctx context.Context, host string, count int, timeout time.Duration) Re
 	}
 	defer procIcmpClose.Call(h)
 	addr := uint32(ip4[0]) | uint32(ip4[1])<<8 | uint32(ip4[2])<<16 | uint32(ip4[3])<<24
-	data := []byte("pgm-ping-pgm-ping-pgm-ping-pgm-p")
+	data := []byte("stargate-ping-stargate-ping-stargate-ping-stargate-p")
 	reply := make([]byte, 28+len(data)+8+64)
 	var total time.Duration
 	got := 0

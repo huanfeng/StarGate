@@ -1,4 +1,4 @@
-// Package sysproxy points the operating system's proxy settings at PGM
+// Package sysproxy points the operating system's proxy settings at StarGate
 // (client mode). Only Windows is implemented; elsewhere it reports
 // ErrUnsupported.
 package sysproxy

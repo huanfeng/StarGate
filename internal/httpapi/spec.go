@@ -6,13 +6,13 @@ import (
 	"sort"
 	"strings"
 
-	"pgm/internal/version"
+	"stargate/internal/version"
 )
 
 //go:embed guide.md
 var guideMD string
 
-// Guide is the AI/operator guide served at /api/guide and printed by `pgm guide`.
+// Guide is the AI/operator guide served at /api/guide and printed by `stargate guide`.
 func Guide() string { return guideMD }
 
 // Effect values of an endpoint.
@@ -33,7 +33,7 @@ type routeDoc struct {
 // routeDocs documents every endpoint. TestEveryRouteIsDocumented fails when a
 // route is registered without an entry, so this list cannot drift.
 var routeDocs = map[string]routeDoc{
-	"POST /api/auth/login":    {"登录,成功后返回会话 Cookie(之后的请求带上它)", `{"username":"…","password":"…"} ;写操作都要带请求头 X-PGM: 1`, "{ok:true}", effAction},
+	"POST /api/auth/login":    {"登录,成功后返回会话 Cookie(之后的请求带上它)", `{"username":"…","password":"…"} ;写操作都要带请求头 X-StarGate: 1`, "{ok:true}", effAction},
 	"POST /api/auth/logout":   {"退出登录", "", "", effAction},
 	"GET /api/auth/me":        {"当前登录的用户名", "", "{username, allow_weak}", effRead},
 	"PUT /api/auth/account":   {"修改管理员账号/密码", `{"current":"当前密码","username":"新用户名","password":"新密码"}`, "", effNow},
@@ -120,7 +120,7 @@ var routeDocs = map[string]routeDoc{
 	"GET /api/connections":     {"最近连接记录(来自访问日志):目标、入站、出口", "?since=序号&limit=", "{items,last,enabled}", effRead},
 	"DELETE /api/connections":  {"清空连接记录", "", "", effNow},
 	"PUT /api/tun":             {"客户端模式:开/关 TUN(需要管理员权限)", `{"enabled":true}`, "", effNow},
-	"POST /api/system/elevate": {"客户端模式:以管理员身份重新启动 PGM", "", "", effAction},
+	"POST /api/system/elevate": {"客户端模式:以管理员身份重新启动 StarGate", "", "", effAction},
 }
 
 type endpointDoc struct {
@@ -146,10 +146,10 @@ func (s *Server) spec(w http.ResponseWriter, r *http.Request) {
 		return eps[i].Method < eps[j].Method
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
-		"name":    "PGM (Proxy Gateway Manager) HTTP API",
+		"name":    "StarGate (Proxy Gateway Manager) HTTP API",
 		"version": version.Version,
 		"guide":   "/api/guide",
-		"auth": "先 POST /api/auth/login 取得会话 Cookie;所有 POST/PUT/DELETE 请求都必须带请求头 X-PGM: 1;未登录返回 401。" +
+		"auth": "先 POST /api/auth/login 取得会话 Cookie;所有 POST/PUT/DELETE 请求都必须带请求头 X-StarGate: 1;未登录返回 401。" +
 			"除标注 auth=false 的端点外都需要登录。",
 		"conventions": []string{
 			"成功返回 JSON;失败返回 {\"error\":\"中文原因\"} 与 4xx/5xx 状态码。",

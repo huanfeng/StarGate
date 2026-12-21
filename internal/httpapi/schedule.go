@@ -4,14 +4,14 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"pgm/internal/notify"
+	"stargate/internal/notify"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"pgm/internal/core"
-	"pgm/internal/store"
+	"stargate/internal/core"
+	"stargate/internal/store"
 )
 
 var taskNames = map[string]string{store.TaskSubs: "订阅更新", store.TaskGeo: "规则数据更新", store.TaskXray: "Xray 内核更新"}
@@ -90,13 +90,13 @@ func (s *Server) runTask(ctx context.Context, name string) {
 		delete(s.sched.running, name)
 		s.sched.mu.Unlock()
 	}()
-	s.Svc.Logs.Logf("[pgm] 定时任务开始: " + taskNames[name])
+	s.Svc.Logs.Logf("[stargate] 定时任务开始: " + taskNames[name])
 	msg, err := s.task(ctx, name)
 	st := &store.TaskState{LastRun: time.Now().Unix(), OK: err == nil, Message: msg}
 	if err != nil {
 		st.Message = err.Error()
 	}
-	s.Svc.Logs.Logf("[pgm] 定时任务" + map[bool]string{true: "完成", false: "失败"}[st.OK] + ": " + taskNames[name] + " - " + st.Message)
+	s.Svc.Logs.Logf("[stargate] 定时任务" + map[bool]string{true: "完成", false: "失败"}[st.OK] + ": " + taskNames[name] + " - " + st.Message)
 	_ = s.St.Update(func(d *store.Data) error {
 		if d.Tasks == nil {
 			d.Tasks = map[string]*store.TaskState{}
@@ -148,7 +148,7 @@ func (s *Server) task(ctx context.Context, name string) (string, error) {
 			if c == "xray" {
 				if _, ok := installRootOK(set.XrayBin); !ok {
 					cancel()
-					return "", fmt.Errorf("Xray 不是由 PGM 安装的,无法自动更新")
+					return "", fmt.Errorf("Xray 不是由 StarGate 安装的,无法自动更新")
 				}
 				r, err := core.CheckXray(cctx, cl, set.XrayBase, set.XrayBin)
 				update = err != nil || r.Update

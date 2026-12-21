@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"pgm/internal/store"
+	"stargate/internal/store"
 )
 
 func TestPasswordPolicy(t *testing.T) {

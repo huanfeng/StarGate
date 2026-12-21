@@ -8,21 +8,21 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"pgm/internal/elevate"
-	"pgm/internal/sysproxy"
 	"sort"
+	"stargate/internal/elevate"
+	"stargate/internal/sysproxy"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"pgm/internal/compile/xray"
-	"pgm/internal/core"
-	"pgm/internal/probe"
-	"pgm/internal/service"
-	"pgm/internal/socks"
-	"pgm/internal/store"
-	"pgm/internal/version"
+	"stargate/internal/compile/xray"
+	"stargate/internal/core"
+	"stargate/internal/probe"
+	"stargate/internal/service"
+	"stargate/internal/socks"
+	"stargate/internal/store"
+	"stargate/internal/version"
 )
 
 // ---- settings ----
@@ -287,7 +287,7 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, err
 	}
 	names, subs := map[string]string{}, map[string]string{}
-	inNames := map[string]string{xray.TagTProxy: "透明代理", xray.TagDNSIn: "DNS 劫持", xray.TagHelper: "PGM 内部"}
+	inNames := map[string]string{xray.TagTProxy: "透明代理", xray.TagDNSIn: "DNS 劫持", xray.TagHelper: "StarGate 内部"}
 	s.St.View(func(d *store.Data) {
 		for id, l := range d.NodeLabels() {
 			names[xray.NodeTag(id)], subs[xray.NodeTag(id)] = l.Short(), l.Tag
@@ -428,7 +428,7 @@ func (s *Server) runCheck(ctx context.Context, it checkItem) checkResult {
 }
 
 // connectivity runs one check ({"id": ...}) or all of them (empty body).
-// Proxy checks go through PGM's helper inbound, which always uses the
+// Proxy checks go through StarGate's helper inbound, which always uses the
 // active node/group; direct checks run from the gateway itself.
 func (s *Server) connectivity(w http.ResponseWriter, r *http.Request) (any, error) {
 	var in struct {
@@ -471,7 +471,7 @@ func (s *Server) coreStatus(w http.ResponseWriter, r *http.Request) (any, error)
 		}
 	}
 	return map[string]any{"xray": map[string]any{"path": st.XrayPath, "version": st.XrayVersion, "managed": st.Managed},
-		"geo": geo, "jobs": jobs, "running": s.Svc.Running(), "pgm_version": version.Version,
+		"geo": geo, "jobs": jobs, "running": s.Svc.Running(), "stargate_version": version.Version,
 		"geo_base": set.GeoBase, "xray_base": set.XrayBase, "asset_dir": set.AssetDir}, nil
 }
 
@@ -646,7 +646,8 @@ func (s *Server) geoCategories(w http.ResponseWriter, r *http.Request) (any, err
 // ---- backup / restore ----
 
 type backupFile struct {
-	Format        string                     `json:"pgm_backup"`
+	Format        string                     `json:"stargate_backup"`
+	Legacy        string                     `json:"pgm_backup,omitempty"` // backups made before the rename
 	Version       string                     `json:"version"`
 	Created       string                     `json:"created"`
 	Settings      store.Settings             `json:"settings"`
@@ -669,7 +670,7 @@ func (s *Server) backup(w http.ResponseWriter, r *http.Request) (any, error) {
 			Nodes: nodes, Subscriptions: d.Subscriptions, Rules: d.Rules, Groups: d.Groups, Devices: d.Devices,
 			Inbounds: d.Inbounds, Schedules: d.Schedules}
 	})
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="pgm-backup-%s.json"`, time.Now().Format("20060102-150405")))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="stargate-backup-%s.json"`, time.Now().Format("20060102-150405")))
 	return b, nil
 }
 
@@ -678,8 +679,8 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err := decode(r, &b); err != nil {
 		return nil, err
 	}
-	if b.Format != "1" {
-		return nil, bad("不是 PGM 备份文件")
+	if b.Format != "1" && b.Legacy != "1" {
+		return nil, bad("不是 StarGate 备份文件")
 	}
 	var d store.Data
 	if err := json.Unmarshal(b.Nodes, &d.Nodes); err != nil {

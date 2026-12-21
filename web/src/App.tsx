@@ -29,8 +29,8 @@ function Gate() {
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ username: string }>('/api/auth/me') })
   useEffect(() => {
     const h = () => qc.invalidateQueries({ queryKey: ['me'] })
-    window.addEventListener('pgm:unauthorized', h)
-    return () => window.removeEventListener('pgm:unauthorized', h)
+    window.addEventListener('stargate:unauthorized', h)
+    return () => window.removeEventListener('stargate:unauthorized', h)
   }, [qc])
   if (me.isLoading) return null
   if (me.error instanceof ApiError && me.error.status === 401) return <Login />

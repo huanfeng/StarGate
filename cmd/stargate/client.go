@@ -13,53 +13,53 @@ import (
 	"syscall"
 	"time"
 
-	"pgm/internal/auth"
-	"pgm/internal/elevate"
-	"pgm/internal/gateway"
-	"pgm/internal/httpapi"
-	"pgm/internal/service"
-	"pgm/internal/store"
-	"pgm/internal/tray"
-	"pgm/internal/version"
+	"stargate/internal/auth"
+	"stargate/internal/elevate"
+	"stargate/internal/gateway"
+	"stargate/internal/httpapi"
+	"stargate/internal/service"
+	"stargate/internal/store"
+	"stargate/internal/tray"
+	"stargate/internal/version"
 )
 
-// cmdClient runs PGM as a desktop client (v2rayN-like): the web UI on
+// cmdClient runs StarGate as a desktop client (v2rayN-like): the web UI on
 // loopback plus a tray icon. The proxy uses local SOCKS/HTTP inbounds and
 // the OS proxy setting instead of TPROXY.
 func cmdClient(st *store.Store) error {
 	logw := clientLog(st)
 	if !store.ClientOnly && !st.D.Settings.IsClient() {
-		fmt.Fprintln(logw, "[pgm] 提示: 当前为网关模式;桌面使用请在设置中切换为客户端模式")
+		fmt.Fprintln(logw, "[stargate] 提示: 当前为网关模式;桌面使用请在设置中切换为客户端模式")
 	}
-	if st.D.Settings.AlwaysAdmin && elevate.Supported() && os.Getenv("PGM_LISTEN") == "" {
+	if st.D.Settings.AlwaysAdmin && elevate.Supported() && os.Getenv("STARGATE_LISTEN") == "" {
 		if elevate.IsElevated() {
 			go tray.PromoteAutostart()
 		} else if exe, err := os.Executable(); err == nil {
 			if err := elevate.Relaunch(exe, fmt.Sprintf("client --after %d", os.Getpid())); err == nil {
 				return nil // the elevated copy takes over
 			}
-			fmt.Fprintln(logw, "[pgm] 已设置「总是以管理员身份运行」,但提权被取消,本次以普通权限运行")
+			fmt.Fprintln(logw, "[stargate] 已设置「总是以管理员身份运行」,但提权被取消,本次以普通权限运行")
 		}
 	}
 	listen := st.D.Settings.WebListen
-	if v := os.Getenv("PGM_LISTEN"); v != "" {
+	if v := os.Getenv("STARGATE_LISTEN"); v != "" {
 		listen = v
 	}
 	ln, err := net.Listen("tcp", listen)
 	if err != nil {
-		// Most likely another PGM instance: bring its UI up and leave.
+		// Most likely another StarGate instance: bring its UI up and leave.
 		if errors.Is(err, syscall.EADDRINUSE) || isAddrInUse(err) {
 			_ = openURL("http://" + loopback(listen))
 			return nil
 		}
 		return err
 	}
-	gen, err := auth.Ensure(st, os.Getenv("PGM_ADMIN_USER"), os.Getenv("PGM_ADMIN_PASSWORD"), allowWeak())
+	gen, err := auth.Ensure(st, os.Getenv("STARGATE_ADMIN_USER"), os.Getenv("STARGATE_ADMIN_PASSWORD"), allowWeak())
 	if err != nil {
 		return fmt.Errorf("初始化管理员失败: %w", err)
 	}
 	if gen != "" {
-		fmt.Fprintf(logw, "[pgm] 已创建管理员账号 %q,初始密码(仅显示一次): %s\n[pgm] 托盘菜单「打开管理界面」可免密登录\n", st.D.Auth.Username, gen)
+		fmt.Fprintf(logw, "[stargate] 已创建管理员账号 %q,初始密码(仅显示一次): %s\n[stargate] 托盘菜单「打开管理界面」可免密登录\n", st.D.Auth.Username, gen)
 	}
 	logs := service.NewLogBuf(2000)
 	logs.Tee(logw)
@@ -85,7 +85,7 @@ func cmdClient(st *store.Store) error {
 	defer stop()
 	go func() {
 		if err := hs.Serve(ln); err != nil && err != http.ErrServerClosed {
-			fmt.Fprintln(logw, "[pgm] Web 服务异常退出:", err)
+			fmt.Fprintln(logw, "[stargate] Web 服务异常退出:", err)
 			tray.Stop()
 		}
 	}()
@@ -94,12 +94,12 @@ func cmdClient(st *store.Store) error {
 	svc.Notify.Boot(time.Now())
 	go svc.Notify.Run(ctx)
 	defer svc.Notify.Shutdown()
-	fmt.Fprintf(logw, "[pgm] 客户端模式启动,管理界面 http://%s (版本 %s)\n", loopback(listen), version.Version)
+	fmt.Fprintf(logw, "[stargate] 客户端模式启动,管理界面 http://%s (版本 %s)\n", loopback(listen), version.Version)
 
 	if st.D.Settings.Enabled {
 		go func() {
 			if err := svc.Start(); err != nil {
-				fmt.Fprintln(logw, "[pgm] 自动启动代理失败:", err)
+				fmt.Fprintln(logw, "[stargate] 自动启动代理失败:", err)
 			}
 		}()
 	} else {
@@ -121,7 +121,7 @@ func clientLog(st *store.Store) io.Writer {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return os.Stderr
 	}
-	path := filepath.Join(dir, "pgm.log")
+	path := filepath.Join(dir, "stargate.log")
 	if fi, err := os.Stat(path); err == nil && fi.Size() > 4<<20 {
 		_ = os.Rename(path, path+".1")
 	}

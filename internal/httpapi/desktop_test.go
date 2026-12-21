@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"pgm/internal/node"
-	"pgm/internal/service"
-	"pgm/internal/store"
+	"stargate/internal/node"
+	"stargate/internal/service"
+	"stargate/internal/store"
 )
 
 func TestAutoLogin(t *testing.T) {
@@ -135,7 +135,7 @@ func TestConnectionsAndLogsAPI(t *testing.T) {
 		t.Fatalf("conn view: %v", c0)
 	}
 	if items[1].(map[string]any)["self"] != true {
-		t.Fatal("helper traffic must be flagged as PGM-internal")
+		t.Fatal("helper traffic must be flagged as StarGate-internal")
 	}
 	if more := a.ok("GET", "/api/connections?since=1", nil).(map[string]any)["items"].([]any); len(more) != 1 {
 		t.Fatal("since")

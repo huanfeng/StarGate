@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"pgm/internal/node"
-	"pgm/internal/store"
+	"stargate/internal/node"
+	"stargate/internal/store"
 )
 
 type apiClient struct {
@@ -38,7 +38,7 @@ func (a *apiClient) call(method, path string, body any) (int, any) {
 		rd = bytes.NewReader(b)
 	}
 	req, _ := http.NewRequest(method, a.base+path, rd)
-	req.Header.Set("X-PGM", "1")
+	req.Header.Set("X-StarGate", "1")
 	resp, err := a.c.Do(req)
 	if err != nil {
 		a.t.Fatal(err)

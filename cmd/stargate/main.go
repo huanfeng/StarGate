@@ -1,4 +1,4 @@
-// Command pgm is the Proxy Gateway Manager (phase 1: CLI + core).
+// Command stargate is the Proxy Gateway Manager (phase 1: CLI + core).
 package main
 
 import (
@@ -15,26 +15,26 @@ import (
 	"syscall"
 	"time"
 
-	"pgm/internal/auth"
-	"pgm/internal/compile/xray"
-	"pgm/internal/elevate"
-	"pgm/internal/engine"
-	"pgm/internal/gateway"
-	"pgm/internal/httpapi"
-	"pgm/internal/node"
-	"pgm/internal/service"
-	"pgm/internal/store"
-	"pgm/internal/sub"
-	"pgm/internal/version"
+	"stargate/internal/auth"
+	"stargate/internal/compile/xray"
+	"stargate/internal/elevate"
+	"stargate/internal/engine"
+	"stargate/internal/gateway"
+	"stargate/internal/httpapi"
+	"stargate/internal/node"
+	"stargate/internal/service"
+	"stargate/internal/store"
+	"stargate/internal/sub"
+	"stargate/internal/version"
 )
 
-const usage = `pgm - Proxy Gateway Manager (Xray)
+const usage = `stargate - Proxy Gateway Manager (Xray)
 
-用法: pgm [-data FILE] <命令>
+用法: stargate [-data FILE] <命令>
 
   serve                    启动 Web 管理服务(守护进程模式,systemd 使用)
   client                   桌面客户端: Web 管理服务 + 托盘图标(Windows 默认)
-  user set <用户名>        设置管理员用户名与密码(密码取自 $PGM_NEW_PASSWORD 或标准输入)
+  user set <用户名>        设置管理员用户名与密码(密码取自 $STARGATE_NEW_PASSWORD 或标准输入)
   reset-password           生成随机强密码并打印(只显示一次)
   version                  显示版本
   guide                    打印使用说明(也可 GET /api/guide、/api/spec、/api/diagnose)
@@ -51,14 +51,14 @@ const usage = `pgm - Proxy Gateway Manager (Xray)
   config xray|nft          打印生成的 xray.json / nft 脚本
   config check             用 xray -test 与 nft -c 预检
   rules apply              仅加载规则(调试/原型,不启动 xray)
-  rules clear              清除 PGM 的 nft/路由规则(不依赖其他组件)
+  rules clear              清除 StarGate 的 nft/路由规则(不依赖其他组件)
 
-数据文件默认 $PGM_DATA 或 ` + "%s" + `
+数据文件默认 $STARGATE_DATA 或 ` + "%s" + `
 `
 
 func main() {
 	args := os.Args[1:]
-	dataPath := os.Getenv("PGM_DATA")
+	dataPath := os.Getenv("STARGATE_DATA")
 	if dataPath == "" {
 		dataPath = store.DefaultDataPath()
 	}
@@ -102,7 +102,7 @@ func dispatch(dataPath string, args []string) error {
 		return cmdSub(st, args[1:])
 	case "set":
 		if len(args) != 3 {
-			return fmt.Errorf("用法: pgm set <key> <value>")
+			return fmt.Errorf("用法: stargate set <key> <value>")
 		}
 		if err := setSetting(&st.D.Settings, args[1], args[2]); err != nil {
 			return err
@@ -133,7 +133,7 @@ func dispatch(dataPath string, args []string) error {
 		return nil
 	case "user":
 		if len(args) == 3 && args[1] == "set" {
-			pw := os.Getenv("PGM_NEW_PASSWORD")
+			pw := os.Getenv("STARGATE_NEW_PASSWORD")
 			if pw == "" {
 				fmt.Fprint(os.Stderr, "新密码: ")
 				line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
@@ -398,29 +398,29 @@ func cmdRun(st *store.Store) error {
 		_ = gw.Clear(plan(st))
 		return err
 	}
-	fmt.Fprintln(os.Stderr, "[pgm] 透明代理已启用")
+	fmt.Fprintln(os.Stderr, "[stargate] 透明代理已启用")
 	<-ctx.Done()
-	fmt.Fprintln(os.Stderr, "[pgm] 正在停止: 先移除规则,再停 Xray")
+	fmt.Fprintln(os.Stderr, "[stargate] 正在停止: 先移除规则,再停 Xray")
 	err = gw.Clear(plan(st))
 	<-done
 	return err
 }
 
-func allowWeak() bool { return os.Getenv("PGM_ALLOW_WEAK_PASSWORD") == "1" }
+func allowWeak() bool { return os.Getenv("STARGATE_ALLOW_WEAK_PASSWORD") == "1" }
 
 // cmdServe runs the web UI and, if it was enabled before, the transparent proxy.
 // Rules are always removed on exit; they are re-created on the next start.
 func cmdServe(st *store.Store) error {
 	weak := allowWeak()
-	gen, err := auth.Ensure(st, os.Getenv("PGM_ADMIN_USER"), os.Getenv("PGM_ADMIN_PASSWORD"), weak)
+	gen, err := auth.Ensure(st, os.Getenv("STARGATE_ADMIN_USER"), os.Getenv("STARGATE_ADMIN_PASSWORD"), weak)
 	if err != nil {
 		return fmt.Errorf("初始化管理员失败: %w", err)
 	}
 	if gen != "" {
-		fmt.Fprintf(os.Stderr, "[pgm] 已创建管理员账号 %q,初始密码(仅显示一次): %s\n", st.D.Auth.Username, gen)
+		fmt.Fprintf(os.Stderr, "[stargate] 已创建管理员账号 %q,初始密码(仅显示一次): %s\n", st.D.Auth.Username, gen)
 	}
 	if weak {
-		fmt.Fprintln(os.Stderr, "[pgm] 警告: PGM_ALLOW_WEAK_PASSWORD=1,允许弱密码,仅限开发环境")
+		fmt.Fprintln(os.Stderr, "[stargate] 警告: STARGATE_ALLOW_WEAK_PASSWORD=1,允许弱密码,仅限开发环境")
 	}
 	logs := service.NewLogBuf(2000)
 	gw := gateway.New()
@@ -428,7 +428,7 @@ func cmdServe(st *store.Store) error {
 	srv := httpapi.New(st, svc, gw, weak)
 
 	listen := st.D.Settings.WebListen
-	if v := os.Getenv("PGM_LISTEN"); v != "" {
+	if v := os.Getenv("STARGATE_LISTEN"); v != "" {
 		listen = v
 	}
 	hs := &http.Server{Addr: listen, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
@@ -442,12 +442,12 @@ func cmdServe(st *store.Store) error {
 	svc.Notify.Boot(time.Now())
 	go svc.Notify.Run(ctx)
 	defer svc.Notify.Shutdown()
-	fmt.Fprintf(os.Stderr, "[pgm] Web 管理界面: http://%s (版本 %s)\n", listen, version.Version)
+	fmt.Fprintf(os.Stderr, "[stargate] Web 管理界面: http://%s (版本 %s)\n", listen, version.Version)
 
 	if st.D.Settings.Enabled {
 		go func() {
 			if err := svc.Start(); err != nil {
-				fmt.Fprintln(os.Stderr, "[pgm] 自动启用透明代理失败:", err)
+				fmt.Fprintln(os.Stderr, "[stargate] 自动启用透明代理失败:", err)
 			}
 		}()
 	}

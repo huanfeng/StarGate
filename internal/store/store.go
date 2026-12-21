@@ -1,4 +1,4 @@
-// Package store persists PGM state. Phase 1 uses a single JSON file with atomic
+// Package store persists StarGate state. Phase 1 uses a single JSON file with atomic
 // writes; the Store API is small so it can be swapped for SQLite later.
 package store
 
@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"pgm/internal/node"
+	"stargate/internal/node"
 )
 
 type Subscription struct {
@@ -158,17 +158,17 @@ type Settings struct {
 	MixedPass   string `json:"mixed_pass,omitempty"`
 
 	// IPv6Mode: "ipv4" (default: IPv6 is not intercepted; proxied domains get
-	// no AAAA from PGM's DNS so clients use IPv4 for them), "tproxy" (IPv6
-	// transparent proxy for traffic routed to PGM) or "off" (no filtering).
+	// no AAAA from StarGate's DNS so clients use IPv4 for them), "tproxy" (IPv6
+	// transparent proxy for traffic routed to StarGate) or "off" (no filtering).
 	IPv6Mode string `json:"ipv6_mode,omitempty"`
-	// IPv6RA makes PGM announce itself as the IPv6 default router on the
+	// IPv6RA makes StarGate announce itself as the IPv6 default router on the
 	// LAN (tproxy mode), so clients route IPv6 through it.
 	IPv6RA bool `json:"ipv6_ra,omitempty"`
 
 	// Internal ports bound on 127.0.0.1.
 	APIPort    int `json:"api_port,omitempty"`    // Xray API (stats, balancer info)
 	ProbePort  int `json:"probe_port,omitempty"`  // first of the loopback ports used to health-check failover members
-	HelperPort int `json:"helper_port,omitempty"` // SOCKS5 used by PGM itself (forced via proxy)
+	HelperPort int `json:"helper_port,omitempty"` // SOCKS5 used by StarGate itself (forced via proxy)
 
 	TestURL  string `json:"test_url,omitempty"`  // URL for real-latency tests
 	SpeedURL string `json:"speed_url,omitempty"` // download URL for node speed tests
@@ -176,7 +176,7 @@ type Settings struct {
 	// RunMode: "gateway" (transparent proxy side gateway, Linux) or "client"
 	// (desktop: local SOCKS/HTTP inbounds + system proxy, like v2rayN).
 	RunMode string `json:"run_mode,omitempty"`
-	// SystemProxy (client mode): "set" (point the OS proxy at PGM while
+	// SystemProxy (client mode): "set" (point the OS proxy at StarGate while
 	// running, restore on stop), "clear" (remove it) or "keep" (leave alone).
 	SystemProxy string `json:"system_proxy,omitempty"`
 	// SysProxyBypass holds the user's OWN extra OS proxy exceptions
@@ -332,8 +332,8 @@ func (d *Data) Clone() *Data {
 }
 
 func Defaults() Settings {
-	s := Settings{TProxyPort: 12345, Mark: 1, Table: 100, DNS: "223.5.5.5", XrayBin: "/opt/pgm/xray/current/xray",
-		AssetDir: "/opt/pgm/xray", RuntimeDir: "/run/pgm", WebListen: "0.0.0.0:8080", ProxyUDP: true, BlockAds: false}
+	s := Settings{TProxyPort: 12345, Mark: 1, Table: 100, DNS: "223.5.5.5", XrayBin: "/opt/stargate/xray/current/xray",
+		AssetDir: "/opt/stargate/xray", RuntimeDir: "/run/stargate", WebListen: "0.0.0.0:8080", ProxyUDP: true, BlockAds: false}
 	platformDefaults(&s)
 	s.Normalize()
 	return s

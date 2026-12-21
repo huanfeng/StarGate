@@ -18,7 +18,7 @@ func openURL(url string) error {
 
 // fatalDialog shows startup errors: a windowsgui binary has no console.
 func fatalDialog(err error) {
-	title, _ := windows.UTF16PtrFromString("PGM")
+	title, _ := windows.UTF16PtrFromString("StarGate")
 	msg, _ := windows.UTF16PtrFromString(err.Error())
 	windows.MessageBox(0, msg, title, windows.MB_OK|windows.MB_ICONERROR)
 }

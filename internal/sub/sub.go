@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"pgm/internal/node"
+	"stargate/internal/node"
 )
 
 // Parse turns a subscription body (plain or base64 list of share links) into nodes.

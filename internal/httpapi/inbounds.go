@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"pgm/internal/store"
+	"stargate/internal/store"
 )
 
 func (s *Server) listInbounds(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -17,9 +17,9 @@ func (s *Server) listInbounds(w http.ResponseWriter, r *http.Request) (any, erro
 	return out, nil
 }
 
-// systemPorts are ports PGM itself uses (cannot be taken by an inbound).
+// systemPorts are ports StarGate itself uses (cannot be taken by an inbound).
 func systemPorts(set store.Settings) map[int]string {
-	p := map[int]string{set.APIPort: "Xray API", set.HelperPort: "PGM 内部代理", set.TProxyPort: "TPROXY"}
+	p := map[int]string{set.APIPort: "Xray API", set.HelperPort: "StarGate 内部代理", set.TProxyPort: "TPROXY"}
 	if set.DNSHijack {
 		p[set.DNSPort] = "DNS 劫持"
 	}

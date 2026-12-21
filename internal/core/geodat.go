@@ -24,20 +24,20 @@ type GeoDetail struct {
 	Modified   string     `json:"modified,omitempty"`
 	Missing    bool       `json:"missing,omitempty"`
 	SHA256     string     `json:"sha256,omitempty"`
-	Version    string     `json:"version,omitempty"` // release tag when installed by PGM
+	Version    string     `json:"version,omitempty"` // release tag when installed by StarGate
 	Source     string     `json:"source,omitempty"`
 	Categories int        `json:"categories"`
-	Key        []Category `json:"key"` // well-known lists PGM relies on
+	Key        []Category `json:"key"` // well-known lists StarGate relies on
 	Err        string     `json:"error,omitempty"`
 }
 
-// KeyCategories are the lists PGM's routing uses, shown with their counts.
+// KeyCategories are the lists StarGate's routing uses, shown with their counts.
 var KeyCategories = map[string][]string{
 	"geoip.dat":   {"cn", "private", "telegram", "google", "netflix"},
 	"geosite.dat": {"cn", "gfw", "greatfire", "geolocation-!cn", "category-ads-all", "private", "google", "apple-cn"},
 }
 
-// RequiredCategories must be present for PGM's built-in modes to work.
+// RequiredCategories must be present for StarGate's built-in modes to work.
 var RequiredCategories = map[string][]string{
 	"geoip.dat":   {"cn", "private"},
 	"geosite.dat": {"cn", "gfw", "private"},

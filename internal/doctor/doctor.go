@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"pgm/internal/engine"
-	"pgm/internal/gateway"
-	"pgm/internal/procattr"
-	"pgm/internal/store"
-	"pgm/internal/sysproxy"
+	"stargate/internal/engine"
+	"stargate/internal/gateway"
+	"stargate/internal/procattr"
+	"stargate/internal/store"
+	"stargate/internal/sysproxy"
 )
 
 type Check struct {
@@ -40,7 +40,7 @@ func Run(set store.Settings, activeNode bool, gw *gateway.Gateway, plan gateway.
 	} else if strings.TrimSpace(string(b)) == "1" {
 		add("IPv4 转发", "ok", "已开启")
 	} else {
-		add("IPv4 转发", "warn", "未开启(启用透明代理时 PGM 会自动开启)")
+		add("IPv4 转发", "warn", "未开启(启用透明代理时 StarGate 会自动开启)")
 	}
 
 	if !client {
@@ -133,7 +133,7 @@ func ipv6Checks(set store.Settings, plan gateway.Plan, add func(name, status, de
 		if set.IPv6RA {
 			add("IPv6", "ok", fmt.Sprintf("IPv6 透明代理,本机在 %s 上宣告为 IPv6 默认路由器;放行本地前缀 %v", iface, plan.Bypass6))
 		} else {
-			add("IPv6", "warn", "IPv6 透明代理已开启,但未开启路由宣告:需在主路由上把客户端的 IPv6 网关指向本机,否则 IPv6 流量不经过 PGM")
+			add("IPv6", "warn", "IPv6 透明代理已开启,但未开启路由宣告:需在主路由上把客户端的 IPv6 网关指向本机,否则 IPv6 流量不经过 StarGate")
 		}
 	case "off":
 		if len(v6) > 0 {

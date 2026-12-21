@@ -6,7 +6,7 @@ import (
 	"syscall"
 )
 
-// Set configures cmd before Start: the child gets SIGKILL when PGM dies.
+// Set configures cmd before Start: the child gets SIGKILL when StarGate dies.
 func Set(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL} }
 
 // Track is called after Start (no-op on Linux).

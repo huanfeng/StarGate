@@ -1,7 +1,7 @@
 package xray
 
 // End-to-end tests against a real Xray binary. They are skipped unless
-// PGM_XRAY_BIN points to xray (PGM_XRAY_ASSETS to the geodata directory):
+// STARGATE_XRAY_BIN points to xray (STARGATE_XRAY_ASSETS to the geodata directory):
 //
 //	make e2e XRAY_DIR=/path/with/xray-and-dat
 //
@@ -37,15 +37,15 @@ import (
 	"testing"
 	"time"
 
-	"pgm/internal/node"
-	"pgm/internal/socks"
-	"pgm/internal/store"
+	"stargate/internal/node"
+	"stargate/internal/socks"
+	"stargate/internal/store"
 )
 
 func xrayBin(t *testing.T) string {
-	bin := os.Getenv("PGM_XRAY_BIN")
+	bin := os.Getenv("STARGATE_XRAY_BIN")
 	if bin == "" {
-		t.Skip("PGM_XRAY_BIN not set")
+		t.Skip("STARGATE_XRAY_BIN not set")
 	}
 	return bin
 }
@@ -75,7 +75,7 @@ func startXray(t *testing.T, cfg any) {
 	f := filepath.Join(dir, "c.json")
 	os.WriteFile(f, b, 0o600)
 	cmd := exec.Command(xrayBin(t), "run", "-c", f)
-	cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+os.Getenv("PGM_XRAY_ASSETS"))
+	cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+os.Getenv("STARGATE_XRAY_ASSETS"))
 	var out strings.Builder
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Start(); err != nil {
@@ -140,7 +140,7 @@ func tlsServer(cp certPair, alpn ...string) m {
 
 func TestE2EProtocols(t *testing.T) {
 	xrayBin(t)
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "pgm-ok") }))
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "stargate-ok") }))
 	defer target.Close()
 	cp := selfSigned(t)
 	uuid := "4d2060c8-f4d7-4da0-a349-a7127b36d698"
@@ -278,7 +278,7 @@ func TestE2EProtocols(t *testing.T) {
 				}
 				time.Sleep(500 * time.Millisecond)
 			}
-			if string(body) != "pgm-ok" {
+			if string(body) != "stargate-ok" {
 				t.Fatalf("unexpected body %q", body)
 			}
 		})
@@ -288,8 +288,8 @@ func TestE2EProtocols(t *testing.T) {
 // TestE2EFullConfigValid runs `xray run -test` on a feature-rich config.
 func TestE2EFullConfigValid(t *testing.T) {
 	bin := xrayBin(t)
-	if os.Getenv("PGM_XRAY_ASSETS") == "" {
-		t.Skip("PGM_XRAY_ASSETS not set")
+	if os.Getenv("STARGATE_XRAY_ASSETS") == "" {
+		t.Skip("STARGATE_XRAY_ASSETS not set")
 	}
 	a := mustNode(t, "trojan://pw@hk1.example.com:443#HK-1")
 	b := mustNode(t, "hysteria2://pw@hk2.example.com:443/?obfs=salamander&obfs-password=x#HK-2")
@@ -326,7 +326,7 @@ func TestE2EFullConfigValid(t *testing.T) {
 		f := filepath.Join(t.TempDir(), "full.json")
 		os.WriteFile(f, cfg, 0o600)
 		cmd := exec.Command(bin, "run", "-test", "-c", f)
-		cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+os.Getenv("PGM_XRAY_ASSETS"))
+		cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+os.Getenv("STARGATE_XRAY_ASSETS"))
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("mode %s: %v\n%s", mode, err, out)
 		}
@@ -337,10 +337,10 @@ func TestE2EFullConfigValid(t *testing.T) {
 // auth) and that the stats API answers.
 func TestE2EMixedInboundAndStats(t *testing.T) {
 	bin := xrayBin(t)
-	if os.Getenv("PGM_XRAY_ASSETS") == "" {
-		t.Skip("PGM_XRAY_ASSETS not set")
+	if os.Getenv("STARGATE_XRAY_ASSETS") == "" {
+		t.Skip("STARGATE_XRAY_ASSETS not set")
 	}
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "pgm-ok") }))
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "stargate-ok") }))
 	defer target.Close()
 	sp := freePort(t)
 	startXray(t, m{"inbounds": []any{m{"port": sp, "listen": "127.0.0.1", "protocol": "socks", "settings": m{"auth": "noauth"}}}, "outbounds": serverOutbound})
@@ -376,7 +376,7 @@ func TestE2EMixedInboundAndStats(t *testing.T) {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if string(body) != "pgm-ok" {
+	if string(body) != "stargate-ok" {
 		t.Fatalf("mixed http: %q", body)
 	}
 	// Wrong credentials must be rejected.
@@ -470,8 +470,8 @@ func dnsQuery(t *testing.T, server, name string, qtype uint16) int {
 // DNS) get no AAAA, domestic domains keep it.
 func TestE2EDNSFiltersAAAA(t *testing.T) {
 	xrayBin(t)
-	if os.Getenv("PGM_XRAY_ASSETS") == "" {
-		t.Skip("PGM_XRAY_ASSETS not set")
+	if os.Getenv("STARGATE_XRAY_ASSETS") == "" {
+		t.Skip("STARGATE_XRAY_ASSETS not set")
 	}
 	remote, domestic := fakeDNS(t), fakeDNS(t)
 	s := store.Defaults()
@@ -515,8 +515,8 @@ func TestE2EDNSFiltersAAAA(t *testing.T) {
 // (Xray requires an observatory as soon as any balancer exists).
 func TestE2EEachGroupStrategyValid(t *testing.T) {
 	bin := xrayBin(t)
-	if os.Getenv("PGM_XRAY_ASSETS") == "" {
-		t.Skip("PGM_XRAY_ASSETS not set")
+	if os.Getenv("STARGATE_XRAY_ASSETS") == "" {
+		t.Skip("STARGATE_XRAY_ASSETS not set")
 	}
 	a := mustNode(t, "trojan://pw@a.example.com:443#A")
 	b := mustNode(t, "trojan://pw@b.example.com:443#B")
@@ -531,7 +531,7 @@ func TestE2EEachGroupStrategyValid(t *testing.T) {
 		f := filepath.Join(t.TempDir(), "g.json")
 		os.WriteFile(f, cfg, 0o600)
 		cmd := exec.Command(bin, "run", "-test", "-c", f)
-		cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+os.Getenv("PGM_XRAY_ASSETS"))
+		cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+os.Getenv("STARGATE_XRAY_ASSETS"))
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("strategy %s: %v\n%s", st, err, out)
 		}

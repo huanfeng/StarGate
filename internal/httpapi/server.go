@@ -12,25 +12,25 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
-	"pgm/internal/notify"
+	"stargate/internal/notify"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"pgm/internal/auth"
-	"pgm/internal/compile/xray"
-	"pgm/internal/doctor"
-	"pgm/internal/gateway"
-	"pgm/internal/service"
-	"pgm/internal/store"
-	"pgm/internal/version"
+	"stargate/internal/auth"
+	"stargate/internal/compile/xray"
+	"stargate/internal/doctor"
+	"stargate/internal/gateway"
+	"stargate/internal/service"
+	"stargate/internal/store"
+	"stargate/internal/version"
 )
 
 //go:embed all:static
 var webAssets embed.FS
 
-const cookieName = "pgm_session"
+const cookieName = "stargate_session"
 
 type Server struct {
 	St        *store.Store
@@ -241,7 +241,7 @@ func secureHeaders(next http.Handler) http.Handler {
 // cross-origin without a CORS preflight, which we never grant).
 func (s *Server) csrf(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get("X-PGM") != "1" {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get("X-StarGate") != "1" {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "缺少 CSRF 头"})
 			return
 		}

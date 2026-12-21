@@ -17,7 +17,7 @@ import (
 	"time"
 	"unicode"
 
-	"pgm/internal/store"
+	"stargate/internal/store"
 )
 
 const iterations = 600_000
@@ -26,7 +26,7 @@ const iterations = 600_000
 var weakList = map[string]bool{"admin123456": true, "password123": true, "12345678": true, "123456789": true}
 
 // ValidatePassword enforces the strong-password policy unless allowWeak
-// (development only, PGM_ALLOW_WEAK_PASSWORD=1) is set; then only non-empty is required.
+// (development only, STARGATE_ALLOW_WEAK_PASSWORD=1) is set; then only non-empty is required.
 func ValidatePassword(pw string, allowWeak bool) error {
 	if allowWeak {
 		if pw == "" {
@@ -106,7 +106,7 @@ func RandomPassword() string {
 }
 
 // Ensure creates the admin account on first start. Credentials come from
-// PGM_ADMIN_USER / PGM_ADMIN_PASSWORD when set (the password is validated);
+// STARGATE_ADMIN_USER / STARGATE_ADMIN_PASSWORD when set (the password is validated);
 // otherwise a random password is generated and returned once for the caller to print.
 func Ensure(st *store.Store, envUser, envPass string, allowWeak bool) (generated string, err error) {
 	if st.D.Auth.Hash != "" {

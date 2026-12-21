@@ -3,7 +3,7 @@ package store
 import (
 	"testing"
 
-	"pgm/internal/node"
+	"stargate/internal/node"
 )
 
 func TestMergeSubscription(t *testing.T) {

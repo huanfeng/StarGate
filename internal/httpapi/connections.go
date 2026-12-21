@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"pgm/internal/compile/xray"
-	"pgm/internal/store"
+	"stargate/internal/compile/xray"
+	"stargate/internal/store"
 )
 
 type connView struct {
@@ -21,7 +21,7 @@ type connView struct {
 	Kind    string `json:"kind"` // node | direct | block | dns | other
 	Rule    bool   `json:"rule"` // a routing rule matched (false = default route)
 	Proc    string `json:"proc,omitempty"`
-	Self    bool   `json:"self"` // PGM's own traffic (checks, tests)
+	Self    bool   `json:"self"` // StarGate's own traffic (checks, tests)
 }
 
 // listConns returns the connections after ?since= (incremental polling).
@@ -32,7 +32,7 @@ func (s *Server) listConns(w http.ResponseWriter, r *http.Request) (any, error) 
 		limit = 1000
 	}
 	items, last := s.Svc.Conns.Since(since, limit)
-	inNames := map[string]string{xray.TagTProxy: "透明代理", xray.TagDNSIn: "DNS 劫持", xray.TagHelper: "PGM 内部", xray.TagAPI: "PGM 内部", xray.TagTun: "TUN"}
+	inNames := map[string]string{xray.TagTProxy: "透明代理", xray.TagDNSIn: "DNS 劫持", xray.TagHelper: "StarGate 内部", xray.TagAPI: "StarGate 内部", xray.TagTun: "TUN"}
 	outNames := map[string]string{"direct": "直连", "block": "阻断", "dns-out": "DNS"}
 	var enabled bool
 	s.St.View(func(d *store.Data) {
@@ -104,7 +104,7 @@ func (s *Server) SetTun(on bool) error {
 	return nil
 }
 
-// Elevate restarts PGM with administrator rights (set by the desktop client).
+// Elevate restarts StarGate with administrator rights (set by the desktop client).
 func (s *Server) elevate(w http.ResponseWriter, r *http.Request) (any, error) {
 	if s.Elevate == nil {
 		return nil, bad("当前运行方式不支持提权重启")

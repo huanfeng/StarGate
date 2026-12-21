@@ -1,6 +1,6 @@
 package httpapi
 
-import "pgm/internal/store"
+import "stargate/internal/store"
 
 // nodeLabels maps node IDs to their unique plain-text display names
 // ("[subscription] name", plus the address when still ambiguous).

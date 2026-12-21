@@ -306,7 +306,7 @@ export default function NotifySettings() {
             hint={
               form.type === 'feishu'
                 ? '飞书群 → 设置 → 群机器人 → 添加「自定义机器人」后得到的地址'
-                : 'PGM 会向此地址 POST JSON:event、level、title、message、time、host、count、delayed、data'
+                : 'StarGate 会向此地址 POST JSON:event、level、title、message、time、host、count、delayed、data'
             }
             className="sm:col-span-2"
           >
@@ -317,7 +317,7 @@ export default function NotifySettings() {
             hint={
               form.type === 'feishu'
                 ? '机器人开启了「签名校验」时填写'
-                : '填写后附带 X-PGM-Timestamp / X-PGM-Signature(HMAC-SHA256 十六进制,内容为 时间戳 + "." + 请求体)'
+                : '填写后附带 X-StarGate-Timestamp / X-StarGate-Signature(HMAC-SHA256 十六进制,内容为 时间戳 + "." + 请求体)'
             }
             className="sm:col-span-2"
           >
@@ -326,7 +326,7 @@ export default function NotifySettings() {
           <Field label="此通道的最低级别" hint="低于该级别的事件不发到这个通道">
             <Select value={form.min_level ?? 'info'} onValueChange={(v) => setForm({ ...form, min_level: v as NotifyLevel })} options={LEVELS} />
           </Field>
-          <Field label="经 PGM 代理发送" hint="地址只有通过代理才能访问时打开(代理未运行时会重试)">
+          <Field label="经 StarGate 代理发送" hint="地址只有通过代理才能访问时打开(代理未运行时会重试)">
             <Switch checked={!!form.via_proxy} onCheckedChange={(v) => setForm({ ...form, via_proxy: v })} aria-label="经代理" />
           </Field>
         </div>

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"pgm/internal/node"
+	"stargate/internal/node"
 )
 
 func TestTCP(t *testing.T) {
@@ -39,11 +39,11 @@ func TestTCP(t *testing.T) {
 	}
 }
 
-// TestE2EReal needs PGM_XRAY_BIN: a SOCKS server node and an unreachable node.
+// TestE2EReal needs STARGATE_XRAY_BIN: a SOCKS server node and an unreachable node.
 func TestE2EReal(t *testing.T) {
-	bin := os.Getenv("PGM_XRAY_BIN")
+	bin := os.Getenv("STARGATE_XRAY_BIN")
 	if bin == "" {
-		t.Skip("PGM_XRAY_BIN not set")
+		t.Skip("STARGATE_XRAY_BIN not set")
 	}
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
 	defer target.Close()
@@ -124,9 +124,9 @@ func TestDNSDirect(t *testing.T) {
 
 // TestE2EUDPAndSpeed runs the UDP and speed tests through a real Xray SOCKS node.
 func TestE2EUDPAndSpeed(t *testing.T) {
-	bin := os.Getenv("PGM_XRAY_BIN")
+	bin := os.Getenv("STARGATE_XRAY_BIN")
 	if bin == "" {
-		t.Skip("PGM_XRAY_BIN not set")
+		t.Skip("STARGATE_XRAY_BIN not set")
 	}
 	// UDP "DNS server"
 	pc, _ := net.ListenPacket("udp", "127.0.0.1:0")

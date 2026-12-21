@@ -1,7 +1,7 @@
 // Package ra announces this host as an IPv6 default router on one LAN
 // interface: Router Advertisements (RFC 4861) with "high" router preference
 // (RFC 4191) and no prefix information, so clients keep the addresses the
-// main router hands out but send their IPv6 traffic through PGM. Stopping
+// main router hands out but send their IPv6 traffic through StarGate. Stopping
 // sends a final advertisement with lifetime 0 so clients drop the route.
 package ra
 

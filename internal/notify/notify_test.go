@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"pgm/internal/store"
+	"stargate/internal/store"
 )
 
 type hook struct {
@@ -169,7 +169,7 @@ func TestWebhookSignedHeaders(t *testing.T) {
 	if err := m.TestChannel(context.Background(), ch); err != nil {
 		t.Fatal(err)
 	}
-	if h.hdrs[0].Get("X-PGM-Signature") == "" || h.got[0]["host"] != "box" {
+	if h.hdrs[0].Get("X-StarGate-Signature") == "" || h.got[0]["host"] != "box" {
 		t.Fatalf("%v %v", h.hdrs, h.got)
 	}
 }

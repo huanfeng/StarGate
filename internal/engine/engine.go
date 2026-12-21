@@ -8,7 +8,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"pgm/internal/procattr"
+	"stargate/internal/procattr"
 	"strconv"
 	"sync"
 	"time"
@@ -67,7 +67,7 @@ func (x *Xray) Supervise(ctx context.Context) {
 		if x.OnExit != nil {
 			x.OnExit(err, time.Since(start))
 		}
-		fmt.Fprintf(x.Log, "[pgm] xray exited (%v), restarting in %s\n", err, backoff)
+		fmt.Fprintf(x.Log, "[stargate] xray exited (%v), restarting in %s\n", err, backoff)
 		if time.Since(start) > time.Minute {
 			backoff = time.Second
 		}

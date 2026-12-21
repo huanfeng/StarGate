@@ -21,7 +21,7 @@ var (
 )
 
 // Track puts the child into a job object that is closed (killing its
-// members) when PGM exits, so Xray never outlives PGM.
+// members) when StarGate exits, so Xray never outlives StarGate.
 func Track(cmd *exec.Cmd) {
 	jobOnce.Do(func() {
 		h, err := windows.CreateJobObject(nil, nil)

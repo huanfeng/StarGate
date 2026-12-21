@@ -318,7 +318,7 @@ export default function Rules() {
             <Textarea rows={3} value={form.ips} onChange={(e) => setForm({ ...form, ips: e.target.value })} spellCheck={false} />
           </Field>
           {(client || form.process.trim() !== '') && (
-            <Field label="应用(进程名)" hint="仅客户端模式:每行一个进程名,如 chrome.exe、curl(也可写完整路径);只匹配本机发起、经 PGM 的连接">
+            <Field label="应用(进程名)" hint="仅客户端模式:每行一个进程名,如 chrome.exe、curl(也可写完整路径);只匹配本机发起、经 StarGate 的连接">
               <Textarea rows={3} value={form.process} onChange={(e) => setForm({ ...form, process: e.target.value })} spellCheck={false} />
             </Field>
           )}

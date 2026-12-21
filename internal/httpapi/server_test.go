@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"pgm/internal/auth"
-	"pgm/internal/gateway"
-	"pgm/internal/service"
-	"pgm/internal/store"
+	"stargate/internal/auth"
+	"stargate/internal/gateway"
+	"stargate/internal/service"
+	"stargate/internal/store"
 )
 
 func setup(t *testing.T, weak bool) (*httptest.Server, *Server) {
@@ -39,7 +39,7 @@ func do(t *testing.T, c *http.Client, method, url string, body any, csrf bool) (
 	}
 	req, _ := http.NewRequest(method, url, rd)
 	if csrf {
-		req.Header.Set("X-PGM", "1")
+		req.Header.Set("X-StarGate", "1")
 	}
 	resp, err := c.Do(req)
 	if err != nil {

@@ -19,7 +19,7 @@ func autostartFile() string {
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(dir, "autostart", "pgm.desktop")
+	return filepath.Join(dir, "autostart", "stargate.desktop")
 }
 
 func autostartSupported() bool { return autostartFile() != "" }
@@ -44,5 +44,5 @@ func setAutostart(on bool) error {
 	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(f, []byte("[Desktop Entry]\nType=Application\nName=PGM\nExec=\""+exe+"\" client\nX-GNOME-Autostart-enabled=true\n"), 0o644)
+	return os.WriteFile(f, []byte("[Desktop Entry]\nType=Application\nName=StarGate\nExec=\""+exe+"\" client\nX-GNOME-Autostart-enabled=true\n"), 0o644)
 }

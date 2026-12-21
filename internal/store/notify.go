@@ -24,11 +24,11 @@ type NotifyChannel struct {
 	Name    string `json:"name"`
 	Type    string `json:"type"` // feishu|webhook
 	URL     string `json:"url"`
-	Secret  string `json:"secret,omitempty"` // feishu: sign key; webhook: HMAC-SHA256 key (X-PGM-Signature)
+	Secret  string `json:"secret,omitempty"` // feishu: sign key; webhook: HMAC-SHA256 key (X-StarGate-Signature)
 	Enabled bool   `json:"enabled"`
 	// MinLevel drops events below this level for this channel.
 	MinLevel string `json:"min_level,omitempty"`
-	// ViaProxy sends through PGM's own proxy (for hooks reachable only that way).
+	// ViaProxy sends through StarGate's own proxy (for hooks reachable only that way).
 	ViaProxy bool `json:"via_proxy,omitempty"`
 }
 

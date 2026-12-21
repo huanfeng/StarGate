@@ -78,11 +78,11 @@ func (l *LogBuf) add(line string) {
 	}
 }
 
-// Logf records a PGM event line with a timestamp.
+// Logf records a StarGate event line with a timestamp.
 func (l *LogBuf) Logf(line string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.add(time.Now().Format("15:04:05") + " [pgm] " + line)
+	l.add(time.Now().Format("15:04:05") + " [stargate] " + line)
 }
 
 func (l *LogBuf) Tail(n int) []string {

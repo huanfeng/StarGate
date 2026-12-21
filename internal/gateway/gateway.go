@@ -1,4 +1,4 @@
-// Package gateway manages PGM-owned kernel networking state: the nftables
+// Package gateway manages StarGate-owned kernel networking state: the nftables
 // table, policy routing and a few sysctls. It never touches other rules and
 // does not depend on the proxy engine.
 package gateway
@@ -15,7 +15,7 @@ import (
 	"strings"
 )
 
-const TableName = "pgm"
+const TableName = "stargate"
 
 var defaultBypass = []string{
 	"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
@@ -206,7 +206,7 @@ func (g *Gateway) setRouting(p Plan) error {
 	return err
 }
 
-// delRules removes PGM's policy rules of both families (IPv6 too, so turning
+// delRules removes StarGate's policy rules of both families (IPv6 too, so turning
 // IPv6 off cleans up).
 func (g *Gateway) delRules(p Plan) {
 	for _, fam := range [][]string{{"ip"}, {"ip", "-6"}} {
@@ -220,7 +220,7 @@ func (g *Gateway) delRules(p Plan) {
 	g.Run("", "ip", "-6", "route", "flush", "table", strconv.Itoa(p.Table))
 }
 
-// Clear removes only PGM-owned resources and restores sysctls. Safe to call repeatedly.
+// Clear removes only StarGate-owned resources and restores sysctls. Safe to call repeatedly.
 func (g *Gateway) Clear(p Plan) error {
 	var errs []string
 	if out, err := g.Run("", "nft", "list", "table", "inet", TableName); err == nil || !strings.Contains(out, "No such file") {
@@ -241,7 +241,7 @@ func (g *Gateway) Clear(p Plan) error {
 	return nil
 }
 
-// Active reports whether the PGM nft table is loaded.
+// Active reports whether the StarGate nft table is loaded.
 func (g *Gateway) Active() bool {
 	_, err := g.Run("", "nft", "list", "table", "inet", TableName)
 	return err == nil
@@ -249,7 +249,7 @@ func (g *Gateway) Active() bool {
 
 type sysctl struct{ key, val string }
 
-// sysctlsFor lists the sysctls PGM needs, in order: forwarding on and ICMP
+// sysctlsFor lists the sysctls StarGate needs, in order: forwarding on and ICMP
 // redirects off (same-LAN forwarding). For IPv6, accept_ra=2 must be set on
 // the LAN interface before forwarding, or the host drops its own RA-learned
 // default route.

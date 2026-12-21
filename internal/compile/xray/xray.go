@@ -1,4 +1,4 @@
-// Package xray compiles PGM state (settings, nodes, groups, rules, devices)
+// Package xray compiles StarGate state (settings, nodes, groups, rules, devices)
 // into an Xray-core JSON config.
 package xray
 
@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"strings"
 
-	"pgm/internal/node"
-	"pgm/internal/store"
+	"stargate/internal/node"
+	"stargate/internal/store"
 )
 
 // OutboundMark is set on every Xray outbound socket so that locally generated
@@ -102,7 +102,7 @@ type compiler struct {
 	guardDNS bool
 }
 
-// ProbePrefix tags the loopback SOCKS inbounds PGM uses to health-check the
+// ProbePrefix tags the loopback SOCKS inbounds StarGate uses to health-check the
 // members of failover groups (one per node, routed to that node only).
 const ProbePrefix = "probe-"
 
@@ -387,7 +387,7 @@ func (c *compiler) group(id string) (target, error) {
 		c.observe = append(c.observe, tags...)
 	case "random", "roundRobin":
 	case "failover":
-		// The balancer is only a switch: PGM health-checks the members and
+		// The balancer is only a switch: StarGate health-checks the members and
 		// pins the balancer to the best one (`xray api bo`), no restart needed.
 		strategy = "random"
 		fg := FailoverGroup{ID: g.ID, Name: g.Name, Tag: tag}
@@ -693,7 +693,7 @@ func (c *compiler) dns() m {
 	}
 	if c.in.Settings.IPv6Mode != "off" {
 		// Proxied domains resolve to IPv4 only: with a side gateway, client
-		// IPv6 usually bypasses PGM, so an AAAA answer would leak the
+		// IPv6 usually bypasses StarGate, so an AAAA answer would leak the
 		// connection past the proxy. Domestic answers keep AAAA.
 		for i, sv := range servers {
 			if o, ok := sv.(m); ok && o["address"] == remote {
@@ -767,7 +767,7 @@ func (c *compiler) inbounds() []any {
 // Addresses of the TUN adapter: it owns the gateway prefix and the system
 // resolver is pointed at the DNS address inside it.
 const (
-	TunName     = "pgm-tun"
+	TunName     = "stargate-tun"
 	TunGateway4 = "198.18.0.1/30"
 	TunDNS4     = "198.18.0.2"
 	TunGateway6 = "fdfe:dcba:9876::1/126"

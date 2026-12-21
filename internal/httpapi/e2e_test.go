@@ -5,15 +5,15 @@ import (
 	"strings"
 	"testing"
 
-	"pgm/internal/store"
+	"stargate/internal/store"
 )
 
 // TestE2ERuleValidatedByXray: an unknown geosite must be rejected before it
-// is saved (needs PGM_XRAY_BIN / PGM_XRAY_ASSETS).
+// is saved (needs STARGATE_XRAY_BIN / STARGATE_XRAY_ASSETS).
 func TestE2ERuleValidatedByXray(t *testing.T) {
-	bin, assets := os.Getenv("PGM_XRAY_BIN"), os.Getenv("PGM_XRAY_ASSETS")
+	bin, assets := os.Getenv("STARGATE_XRAY_BIN"), os.Getenv("STARGATE_XRAY_ASSETS")
 	if bin == "" || assets == "" {
-		t.Skip("PGM_XRAY_BIN / PGM_XRAY_ASSETS not set")
+		t.Skip("STARGATE_XRAY_BIN / STARGATE_XRAY_ASSETS not set")
 	}
 	a, s := login(t)
 	_ = s.St.Update(func(d *store.Data) error {

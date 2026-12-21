@@ -26,7 +26,7 @@ func TestParseConn(t *testing.T) {
 			t.Errorf("got %+v want %+v", got, c.want)
 		}
 	}
-	for _, l := range []string{"", "2026/12/16 15:36:38 [Info] app/dispatcher: default route", "[pgm] x"} {
+	for _, l := range []string{"", "2026/12/16 15:36:38 [Info] app/dispatcher: default route", "[stargate] x"} {
 		if _, ok := ParseConn(l); ok {
 			t.Errorf("should not parse %q", l)
 		}

@@ -1,4 +1,4 @@
-// Package notify delivers PGM's global notifications (Feishu bots and generic
+// Package notify delivers StarGate's global notifications (Feishu bots and generic
 // webhooks): events are graded, filtered per user choice, throttled, and kept
 // in a persistent queue that is retried with backoff until the network is back.
 package notify
@@ -22,8 +22,8 @@ import (
 	"sync"
 	"time"
 
-	"pgm/internal/socks"
-	"pgm/internal/store"
+	"stargate/internal/socks"
+	"stargate/internal/store"
 )
 
 // Def describes one event type.
@@ -37,14 +37,14 @@ type Def struct {
 	Throttle int    `json:"throttle,omitempty"` // minimum seconds, 0 = global setting
 }
 
-// Catalog lists every event PGM can send.
+// Catalog lists every event StarGate can send.
 var Catalog = []Def{
-	{"service.start", "服务启动", "PGM 启动(含正常重启、机器重启后启动)", "服务", "info", true, 0},
+	{"service.start", "服务启动", "StarGate 启动(含正常重启、机器重启后启动)", "服务", "info", true, 0},
 	{"service.abnormal", "异常重启", "上次未正常退出:进程崩溃、被强杀或机器断电/死机后启动", "服务", "error", true, 0},
-	{"service.stop", "服务停止", "PGM 正常退出", "服务", "info", false, 0},
+	{"service.stop", "服务停止", "StarGate 正常退出", "服务", "info", false, 0},
 	{"xray.crash", "Xray 崩溃", "Xray 进程意外退出(会自动重启)", "服务", "error", true, 0},
 	{"proxy.error", "代理启动/应用失败", "启动或重载配置失败,含端口被占用", "服务", "error", true, 0},
-	{"port.conflict", "端口冲突", "运行中发现其它程序占用了 PGM 的端口", "服务", "warn", true, 0},
+	{"port.conflict", "端口冲突", "运行中发现其它程序占用了 StarGate 的端口", "服务", "warn", true, 0},
 	{"node.down", "节点不可用", "当前出口(单节点)连续检测失败", "节点", "warn", true, 0},
 	{"node.recovered", "节点恢复", "当前出口节点恢复可用", "节点", "info", true, 0},
 	{"failover.switch", "节点组转移", "节点组切换了实际使用的节点", "节点", "warn", true, 0},
@@ -72,7 +72,7 @@ func levelOK(l string) string {
 	return "info"
 }
 
-// Event is what the rest of PGM emits.
+// Event is what the rest of StarGate emits.
 type Event struct {
 	Type  string         `json:"type"`
 	Key   string         `json:"key,omitempty"` // subject, for throttling (node ID, group ID, ...)
@@ -124,7 +124,7 @@ type throttle struct {
 type Manager struct {
 	Host  string // shown in messages
 	cfg   func() store.Notify
-	proxy func() string // PGM's own SOCKS address while running, "" otherwise
+	proxy func() string // StarGate's own SOCKS address while running, "" otherwise
 	path  string
 
 	mu    sync.Mutex
@@ -353,13 +353,13 @@ func (m *Manager) Test(ctx context.Context, id string) error {
 	if ch == nil {
 		return errors.New("通道不存在")
 	}
-	e := Event{Type: "test", Title: "PGM 测试通知", Msg: "收到这条消息说明通道配置正确。", Time: time.Now()}
+	e := Event{Type: "test", Title: "StarGate 测试通知", Msg: "收到这条消息说明通道配置正确。", Time: time.Now()}
 	return m.send(ctx, ch, &Item{Event: e, Level: "info", Count: 1, Created: e.Time})
 }
 
 // TestChannel sends to an unsaved channel definition.
 func (m *Manager) TestChannel(ctx context.Context, ch *store.NotifyChannel) error {
-	e := Event{Type: "test", Title: "PGM 测试通知", Msg: "收到这条消息说明通道配置正确。", Time: time.Now()}
+	e := Event{Type: "test", Title: "StarGate 测试通知", Msg: "收到这条消息说明通道配置正确。", Time: time.Now()}
 	return m.send(ctx, ch, &Item{Event: e, Level: "info", Count: 1, Created: e.Time})
 }
 
@@ -367,7 +367,7 @@ func (m *Manager) client(ch *store.NotifyChannel) (*http.Client, error) {
 	if ch.ViaProxy {
 		p := m.proxy()
 		if p == "" {
-			return nil, errors.New("PGM 代理未运行,无法经代理发送")
+			return nil, errors.New("StarGate 代理未运行,无法经代理发送")
 		}
 		return socks.HTTPClient(p, 20*time.Second), nil
 	}
@@ -411,8 +411,8 @@ func (m *Manager) send(ctx context.Context, ch *store.NotifyChannel, it *Item) e
 			"count": max(it.Count, 1), "delayed": time.Since(it.Event.Time) > time.Minute, "data": it.Event.Data})
 		if ch.Secret != "" {
 			ts := strconv.FormatInt(now.Unix(), 10)
-			hdr.Set("X-PGM-Timestamp", ts)
-			hdr.Set("X-PGM-Signature", WebhookSign(ch.Secret, ts, body))
+			hdr.Set("X-StarGate-Timestamp", ts)
+			hdr.Set("X-StarGate-Signature", WebhookSign(ch.Secret, ts, body))
 		}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ch.URL, strings.NewReader(string(body)))

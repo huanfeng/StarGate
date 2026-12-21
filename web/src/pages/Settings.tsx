@@ -342,7 +342,7 @@ function ProxySettings() {
               <Toggle
                 label="总是以管理员身份运行"
                 hint={
-                  (f.elevated ? '当前已是管理员。' : '当前不是管理员,保存后重启 PGM 会弹出一次 UAC 确认。') +
+                  (f.elevated ? '当前已是管理员。' : '当前不是管理员,保存后重启 StarGate 会弹出一次 UAC 确认。') +
                   '开启后每次启动自动提权,开机自启改用「最高权限」计划任务(登录时不再弹 UAC),切换 TUN 不会再因权限失败'
                 }
                 checked={f.always_admin}

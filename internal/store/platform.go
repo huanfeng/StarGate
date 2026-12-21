@@ -6,7 +6,7 @@ const (
 	RunClient  = "client"
 )
 
-// IsClient reports whether PGM runs as a desktop client (no TPROXY/nft).
+// IsClient reports whether StarGate runs as a desktop client (no TPROXY/nft).
 func (s Settings) IsClient() bool { return s.RunMode == RunClient }
 
 // TunOn reports whether the TUN adapter is part of the configuration.

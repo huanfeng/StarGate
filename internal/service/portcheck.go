@@ -4,13 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
-	"pgm/internal/notify"
 	"sort"
+	"stargate/internal/notify"
 	"strconv"
 	"strings"
 	"time"
 
-	"pgm/internal/store"
+	"stargate/internal/store"
 )
 
 // Port conflicts.
@@ -18,7 +18,7 @@ import (
 // Two programs can listen on the same port without any error: on Windows a
 // wildcard bind (0.0.0.0:7893) does not conflict with a loopback listener
 // (127.0.0.1:7893), and the more specific one receives the connections. So an
-// inbound of PGM can start "successfully" while another proxy (v2rayN, ...)
+// inbound of StarGate can start "successfully" while another proxy (v2rayN, ...)
 // quietly takes its traffic. These checks make that visible: before Xray
 // starts or reloads, and while it runs.
 
@@ -59,7 +59,7 @@ func portUses(cfg []byte, d *store.Data) []portUse {
 	if json.Unmarshal(cfg, &c) != nil {
 		return nil
 	}
-	names := map[string]string{"api": "内部 API", "helper-in": "PGM 内部代理", "tproxy-in": "透明代理", "dns-in": "DNS 劫持"}
+	names := map[string]string{"api": "内部 API", "helper-in": "StarGate 内部代理", "tproxy-in": "透明代理", "dns-in": "DNS 劫持"}
 	if d != nil {
 		for _, ib := range d.Inbounds {
 			names["in-"+ib.ID] = "代理入站「" + ib.Name + "」"
@@ -86,7 +86,7 @@ func portUses(cfg []byte, d *store.Data) []portUse {
 }
 
 // findConflicts reports the ports of cfg that another process already
-// listens on. skip holds ports PGM's own running Xray holds (a reload);
+// listens on. skip holds ports StarGate's own running Xray holds (a reload);
 // ownPID is that Xray (0 when none).
 func findConflicts(uses []portUse, skip map[int]bool, ownPID int) []Conflict {
 	var out []Conflict
@@ -147,7 +147,7 @@ func (s *Service) watchPorts(now time.Time) {
 	}
 	var warn []string
 	for _, c := range cs {
-		warn = append(warn, c.String()+",它收到了本该进入 PGM 的连接")
+		warn = append(warn, c.String()+",它收到了本该进入 StarGate 的连接")
 	}
 	s.mu.Lock()
 	changed := strings.Join(warn, "\n") != strings.Join(s.warnings, "\n")

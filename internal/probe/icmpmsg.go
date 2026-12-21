@@ -7,7 +7,7 @@ func echoRequest(id, seq uint16) []byte {
 	b[0] = 8 // echo request
 	binary.BigEndian.PutUint16(b[4:], id)
 	binary.BigEndian.PutUint16(b[6:], seq)
-	copy(b[8:], "pgm-ping-pgm-ping-pgm-ping-pgm-p")
+	copy(b[8:], "stargate-ping-stargate-ping-stargate-ping-stargate-p")
 	cs := checksum(b)
 	binary.BigEndian.PutUint16(b[2:], cs)
 	return b

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"pgm/internal/node"
-	"pgm/internal/store"
+	"stargate/internal/node"
+	"stargate/internal/store"
 )
 
 func mustNode(t *testing.T, link string) *node.Node {

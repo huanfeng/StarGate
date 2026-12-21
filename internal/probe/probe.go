@@ -21,10 +21,10 @@ import (
 	"sync"
 	"time"
 
-	"pgm/internal/compile/xray"
-	"pgm/internal/node"
-	"pgm/internal/procattr"
-	"pgm/internal/socks"
+	"stargate/internal/compile/xray"
+	"stargate/internal/node"
+	"stargate/internal/procattr"
+	"stargate/internal/socks"
 )
 
 // Test kinds.
@@ -246,7 +246,7 @@ func speed(ctx context.Context, proxy, u string, window time.Duration) Result {
 	if err != nil {
 		return Result{Err: err.Error()}
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 pgm-speedtest")
+	req.Header.Set("User-Agent", "Mozilla/5.0 stargate-speedtest")
 	resp, err := cl.Do(req)
 	if err != nil {
 		return Result{Err: shortErr(err)}

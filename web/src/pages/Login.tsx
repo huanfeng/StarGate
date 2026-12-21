@@ -13,7 +13,7 @@ function DesktopExpired() {
         <h1 className="text-lg font-semibold">需要重新进入管理界面</h1>
         <p className="mt-2 text-sm text-muted">桌面客户端没有账号和密码,这个页面的授权已失效(例如服务重启过,或授权已过期)。</p>
         <p className="mt-3 text-sm">
-          请在任务栏右下角找到 PGM 图标,<b>双击图标</b>,或右键选择「<b>打开管理界面</b>」,会自动授权并打开新页面。
+          请在任务栏右下角找到 StarGate 图标,<b>双击图标</b>,或右键选择「<b>打开管理界面</b>」,会自动授权并打开新页面。
         </p>
         <p className="mt-3 text-xs text-muted">找不到图标时,点任务栏的「显示隐藏的图标」小箭头展开。</p>
       </div>
@@ -64,7 +64,7 @@ function LoginForm() {
             登录
           </Button>
         </div>
-        <p className="mt-4 text-xs text-muted">首次启动的初始密码会打印在服务日志中(journalctl -u pgm)。</p>
+        <p className="mt-4 text-xs text-muted">首次启动的初始密码会打印在服务日志中(journalctl -u stargate)。</p>
       </form>
     </div>
   )

@@ -5,7 +5,7 @@ package tray
 import (
 	"errors"
 
-	"pgm/internal/httpapi"
+	"stargate/internal/httpapi"
 )
 
 type App interface {

@@ -3,7 +3,7 @@ package service
 import (
 	"testing"
 
-	"pgm/internal/store"
+	"stargate/internal/store"
 )
 
 func TestParseStats(t *testing.T) {

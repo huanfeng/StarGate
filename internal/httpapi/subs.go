@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"pgm/internal/notify"
 	"regexp"
+	"stargate/internal/notify"
 	"strings"
 	"time"
 
-	"pgm/internal/node"
-	"pgm/internal/socks"
-	"pgm/internal/store"
-	"pgm/internal/sub"
+	"stargate/internal/node"
+	"stargate/internal/socks"
+	"stargate/internal/store"
+	"stargate/internal/sub"
 )
 
 type subView struct {

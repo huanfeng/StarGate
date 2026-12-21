@@ -10,11 +10,11 @@ import (
 	"sync"
 	"time"
 
-	"pgm/internal/compile/xray"
-	"pgm/internal/notify"
-	"pgm/internal/probe"
-	"pgm/internal/procattr"
-	"pgm/internal/store"
+	"stargate/internal/compile/xray"
+	"stargate/internal/notify"
+	"stargate/internal/probe"
+	"stargate/internal/procattr"
+	"stargate/internal/store"
 )
 
 // Failover keeps one preferred member of every failover group in use.

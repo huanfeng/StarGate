@@ -6,9 +6,9 @@ import (
 )
 
 // TestDumpScript writes sample scripts for `nft -c` validation outside Go
-// (set PGM_NFT_DUMP to a directory).
+// (set STARGATE_NFT_DUMP to a directory).
 func TestDumpScript(t *testing.T) {
-	dir := os.Getenv("PGM_NFT_DUMP")
+	dir := os.Getenv("STARGATE_NFT_DUMP")
 	if dir == "" {
 		t.Skip()
 	}

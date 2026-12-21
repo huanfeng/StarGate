@@ -15,8 +15,8 @@ import (
 
 	"fyne.io/systray"
 
-	"pgm/internal/httpapi"
-	"pgm/internal/store"
+	"stargate/internal/httpapi"
+	"stargate/internal/store"
 )
 
 var (
@@ -124,11 +124,11 @@ func (t *tray) tapped() {
 func (t *tray) ready() {
 	t.refresh = make(chan struct{}, 1)
 	systray.SetIcon(iconOff)
-	systray.SetTitle("PGM")
-	systray.SetTooltip("PGM")
+	systray.SetTitle("StarGate")
+	systray.SetTooltip("StarGate")
 	systray.SetOnTapped(t.tapped)
 
-	t.status = systray.AddMenuItem("PGM", "")
+	t.status = systray.AddMenuItem("StarGate", "")
 	t.status.Disable()
 	t.speed = systray.AddMenuItem("速度: -", "")
 	t.speed.Disable()
@@ -174,7 +174,7 @@ func (t *tray) ready() {
 	open := systray.AddMenuItem("打开管理界面", "")
 	on(open, t.openUI)
 	if autostartSupported() {
-		t.autoItem = systray.AddMenuItemCheckbox("开机自启", "登录 Windows 后自动启动 PGM", autostartEnabled())
+		t.autoItem = systray.AddMenuItemCheckbox("开机自启", "登录 Windows 后自动启动 StarGate", autostartEnabled())
 		on(t.autoItem, func() {
 			want := !autostartEnabled()
 			if err := setAutostart(want); err != nil {
@@ -184,7 +184,7 @@ func (t *tray) ready() {
 		})
 	}
 	systray.AddSeparator()
-	quit := systray.AddMenuItem("退出", "停止代理并退出 PGM")
+	quit := systray.AddMenuItem("退出", "停止代理并退出 StarGate")
 	on(quit, func() {
 		if t.o.Quit != nil {
 			t.o.Quit()
@@ -346,7 +346,7 @@ func (t *tray) update() {
 	}
 	t.status.SetTitle(truncate(line, 60))
 	// Tooltip (Windows keeps ~127 characters): most useful lines first.
-	tip := "PGM " + state + " · " + exit
+	tip := "StarGate " + state + " · " + exit
 	speedLine, tipSpeed := "速度: -", ""
 	if s.Status.Running {
 		sp := s.Speed

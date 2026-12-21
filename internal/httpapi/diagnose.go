@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"pgm/internal/elevate"
-	"pgm/internal/store"
-	"pgm/internal/version"
+	"stargate/internal/elevate"
+	"stargate/internal/store"
+	"stargate/internal/version"
 )
 
 // diagnose returns a redacted bundle for troubleshooting (by a person or an

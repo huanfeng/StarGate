@@ -7,9 +7,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"pgm/internal/notify"
-	"pgm/internal/probe"
-	"pgm/internal/store"
+	"stargate/internal/notify"
+	"stargate/internal/probe"
+	"stargate/internal/store"
 )
 
 const (
@@ -26,7 +26,7 @@ type exitWatch struct {
 	down  bool
 }
 
-// watchExit probes the active single-node exit through PGM's own proxy and
+// watchExit probes the active single-node exit through StarGate's own proxy and
 // raises node.down after a few consecutive failures (node.recovered after).
 func (s *Service) watchExit(now time.Time) {
 	w := &s.exitW

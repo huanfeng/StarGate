@@ -22,14 +22,14 @@ import (
 	"sync"
 	"time"
 
-	"pgm/internal/compile/xray"
-	"pgm/internal/elevate"
-	"pgm/internal/engine"
-	"pgm/internal/gateway"
-	"pgm/internal/notify"
-	"pgm/internal/procattr"
-	"pgm/internal/ra"
-	"pgm/internal/store"
+	"stargate/internal/compile/xray"
+	"stargate/internal/elevate"
+	"stargate/internal/engine"
+	"stargate/internal/gateway"
+	"stargate/internal/notify"
+	"stargate/internal/procattr"
+	"stargate/internal/ra"
+	"stargate/internal/store"
 )
 
 type Status struct {
@@ -42,7 +42,7 @@ type Status struct {
 	Mode      string    `json:"run_mode"`
 	Elevated  bool      `json:"elevated"`
 	Tun       bool      `json:"tun"` // TUN adapter is part of the running configuration
-	// SystemProxy (client mode): "on" (points at PGM), "off", "other"
+	// SystemProxy (client mode): "on" (points at StarGate), "off", "other"
 	// (another proxy is configured) or "unsupported".
 	SystemProxy string `json:"system_proxy,omitempty"`
 	ProxyAddr   string `json:"proxy_addr,omitempty"` // local proxy used for the OS setting
@@ -191,7 +191,7 @@ func (s *Service) stageConfig(cfg []byte, set store.Settings) (*engine.Xray, str
 	}
 	x := &engine.Xray{Bin: set.XrayBin, Config: next, AssetDir: set.AssetDir, Log: s.Logs}
 	x.OnExit = func(err error, ran time.Duration) {
-		s.Notify.Emit(notify.Event{Type: "xray.crash", Msg: fmt.Sprintf("Xray 意外退出(运行了 %s): %v。PGM 会自动重启它。", ran.Round(time.Second), err)})
+		s.Notify.Emit(notify.Event{Type: "xray.crash", Msg: fmt.Sprintf("Xray 意外退出(运行了 %s): %v。StarGate 会自动重启它。", ran.Round(time.Second), err)})
 	}
 	if err := x.Test(); err != nil {
 		return nil, "", err
@@ -352,7 +352,7 @@ func (s *Service) syncRA(set store.Settings, p gateway.Plan) {
 	key := ""
 	var rdnss []net.IP
 	if p.IPv6 && set.IPv6RA && p.Interface != "" {
-		if set.DNSHijack { // announce PGM as DNS server too, so v6 DNS is hijacked
+		if set.DNSHijack { // announce StarGate as DNS server too, so v6 DNS is hijacked
 			for _, n := range gateway.GlobalIPv6(p.Interface) {
 				rdnss = append(rdnss, n.IP)
 				break

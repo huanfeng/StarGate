@@ -85,7 +85,7 @@ export default function Connections() {
     const blob = new Blob(['\ufeff时间,来源,协议,目标,端口,入站,出站,路由\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = 'pgm-connections.csv'
+    a.download = 'stargate-connections.csv'
     a.click()
     URL.revokeObjectURL(a.href)
   }
@@ -138,7 +138,7 @@ export default function Connections() {
         />
         <Input className="h-8 w-48 md:w-64" placeholder="搜索域名 / 来源 / 出口…" value={q} onChange={(e) => setQ(e.target.value)} />
         <label className="flex items-center gap-1.5 text-xs text-muted">
-          <Switch checked={hideSelf} onCheckedChange={setHideSelf} aria-label="隐藏 PGM 内部连接" /> 隐藏 PGM 内部
+          <Switch checked={hideSelf} onCheckedChange={setHideSelf} aria-label="隐藏 StarGate 内部连接" /> 隐藏 StarGate 内部
         </label>
         <div className="ml-auto flex items-center gap-1.5">
           <span className="text-xs text-muted">

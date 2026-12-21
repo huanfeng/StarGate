@@ -6,12 +6,12 @@ export class ApiError extends Error {
   }
 }
 
-/** 所有请求都带自定义头 X-PGM(服务端据此做 CSRF 防护)。 */
+/** 所有请求都带自定义头 X-StarGate(服务端据此做 CSRF 防护)。 */
 export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
   const res = await fetch(path, {
     method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
     credentials: 'same-origin',
-    headers: { 'X-PGM': '1', ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { 'X-StarGate': '1', ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   })
   let data: unknown = null
@@ -22,7 +22,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   }
   if (!res.ok) {
     const msg = (data as { error?: string } | null)?.error ?? `请求失败 (${res.status})`
-    if (res.status === 401 && !path.startsWith('/api/auth/login')) window.dispatchEvent(new Event('pgm:unauthorized'))
+    if (res.status === 401 && !path.startsWith('/api/auth/login')) window.dispatchEvent(new Event('stargate:unauthorized'))
     throw new ApiError(res.status, msg)
   }
   return data as T
@@ -354,7 +354,7 @@ export interface CoreData {
   geo: GeoDetail[]
   jobs: Record<string, Job>
   running: boolean
-  pgm_version: string
+  stargate_version: string
   geo_base: string
   xray_base: string
   asset_dir: string

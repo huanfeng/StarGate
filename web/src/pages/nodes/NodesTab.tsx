@@ -9,7 +9,7 @@ import { NodeFormDialog } from './NodeFormDialog'
 
 type Sort = 'default' | 'test' | 'name'
 
-const KIND_KEY = 'pgm-test-kind'
+const KIND_KEY = 'stargate-test-kind'
 
 /** 节点测试任务:启动、轮询进度,完成后刷新节点列表 */
 function useNodeTest(onFinish: () => void) {
