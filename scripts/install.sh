@@ -1,13 +1,16 @@
 #!/bin/sh
 # StarGate 安装脚本(阶段一): 安装 stargate、Xray、geodata 与 systemd 服务。
-# 用法: sudo sh scripts/install.sh [--stargate /path/to/stargate]
+# 用法: sudo sh scripts/install.sh [-y|--yes] [--stargate /path/to/stargate]
+#   -y/--yes (或 STARGATE_YES=1): 缺少依赖时直接用系统包管理器安装,不再询问
 # 环境变量: STARGATE_XRAY_ZIP=本地 Xray zip(离线安装)  STARGATE_GEO_DIR=含 geoip.dat/geosite.dat 的目录(离线)
 #           STARGATE_XRAY_BASE / STARGATE_GEO_BASE=下载镜像前缀
 set -eu
 
 STARGATE_SRC=""
+YES=${STARGATE_YES:-0}
 while [ $# -gt 0 ]; do
   case "$1" in
+    -y|--yes) YES=1; shift ;;
     --stargate) STARGATE_SRC="$2"; shift 2 ;;
     *) echo "未知参数: $1" >&2; exit 2 ;;
   esac
@@ -29,10 +32,34 @@ for pair in nft:nftables ip:iproute2 unzip:unzip curl:curl; do
   command -v "${pair%%:*}" >/dev/null 2>&1 || missing="$missing ${pair##*:}"
 done
 if [ -n "$missing" ]; then
-  echo "缺少依赖:$missing" >&2
-  echo "  Debian/Ubuntu: apt install$missing" >&2
-  echo "  Alpine: apk add$missing    RHEL/Fedora: dnf install$missing" >&2
-  exit 1
+  echo "缺少依赖:$missing"
+  if command -v apt-get >/dev/null 2>&1; then PM="apt-get install -y"; PRE="apt-get update"
+  elif command -v apk >/dev/null 2>&1; then PM="apk add"; PRE=""
+  elif command -v dnf >/dev/null 2>&1; then PM="dnf install -y"; PRE=""
+  elif command -v yum >/dev/null 2>&1; then PM="yum install -y"; PRE=""
+  elif command -v pacman >/dev/null 2>&1; then PM="pacman -S --noconfirm"; PRE=""
+  elif command -v zypper >/dev/null 2>&1; then PM="zypper -n install"; PRE=""
+  else PM=""; fi
+  if [ -z "$PM" ]; then
+    echo "未识别包管理器,请手动安装:$missing" >&2; exit 1
+  fi
+  ok=0
+  if [ "$YES" = 1 ]; then ok=1
+  elif ( : </dev/tty ) 2>/dev/null; then
+    # curl | sh 时标准输入是管道,从终端读取确认
+    printf "使用 %s 自动安装? [y/N] " "$PM$missing" >/dev/tty
+    read -r a </dev/tty || a=n
+    case "$a" in y|Y) ok=1 ;; esac
+  fi
+  if [ "$ok" != 1 ]; then
+    echo "已取消。手动安装: $PM$missing  (或加 -y 自动安装)" >&2; exit 1
+  fi
+  [ -z "$PRE" ] || $PRE
+  # shellcheck disable=SC2086
+  $PM $missing
+  for pair in nft:nftables ip:iproute2 unzip:unzip curl:curl; do
+    command -v "${pair%%:*}" >/dev/null 2>&1 || { echo "依赖仍缺少: ${pair%%:*}" >&2; exit 1; }
+  done
 fi
 
 XRAY_BASE=${STARGATE_XRAY_BASE:-https://github.com/XTLS/Xray-core/releases/latest/download}

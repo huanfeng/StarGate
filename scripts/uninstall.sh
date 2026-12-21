@@ -3,10 +3,13 @@
 set -eu
 [ "$(id -u)" = 0 ] || { echo "请使用 root 运行" >&2; exit 1; }
 PURGE=0
-[ "${1:-}" = "--purge" ] && PURGE=1
+YES=0
+for a in "$@"; do
+  case "$a" in --purge) PURGE=1 ;; -y|--yes) YES=1 ;; esac
+done
 
 echo "提示: 若仍有客户端把默认网关指向本机,卸载后它们会断网。请先把 DHCP/网关改回主路由。"
-if [ -t 0 ]; then printf "继续? [y/N] "; read -r a; [ "$a" = y ] || [ "$a" = Y ] || exit 1; fi
+if [ "$YES" != 1 ] && [ -t 0 ]; then printf "继续? [y/N] "; read -r a; [ "$a" = y ] || [ "$a" = Y ] || exit 1; fi
 
 systemctl disable --now stargate.service 2>/dev/null || true
 # 兜底: 只清除 StarGate 自己的 nft 表/策略路由

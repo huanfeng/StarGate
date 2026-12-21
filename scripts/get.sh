@@ -2,6 +2,7 @@
 # StarGate 在线安装/卸载引导脚本(Linux amd64/arm64)。
 #   安装/升级: curl -fsSL https://github.com/huanfeng/StarGate/releases/latest/download/get.sh | sudo sh
 #   指定版本:  ... | sudo sh -s -- --version 0.1.0
+#   全自动:    ... | sudo sh -s -- -y     (缺依赖时直接用包管理器安装,不询问)
 #   卸载:      sudo stargate-uninstall [--purge]    (或 get.sh uninstall [--purge])
 # 环境变量: STARGATE_MIRROR=GitHub 加速前缀(如 https://ghfast.top/),拼在每个 github.com URL 前
 #           STARGATE_REPO=huanfeng/StarGate
@@ -18,15 +19,18 @@ while [ $# -gt 0 ]; do
     --version) VERSION=${2#v}; shift 2 ;;
     --mirror) MIRROR=$2; shift 2 ;;
     --purge) PURGE=--purge; shift ;;
+    -y|--yes) YES=1; shift ;;
     *) echo "未知参数: $1" >&2; exit 2 ;;
   esac
 done
 PURGE=${PURGE:-}
+YES=${YES:-${STARGATE_YES:-0}}
 
 [ "$(id -u)" = 0 ] || { echo "请使用 root 运行(sudo)" >&2; exit 1; }
 
 if [ "$ACTION" = uninstall ]; then
   [ -x /usr/local/sbin/stargate-uninstall ] || { echo "未找到 /usr/local/sbin/stargate-uninstall,可能未安装" >&2; exit 1; }
+  [ "$YES" = 1 ] && PURGE="$PURGE -y"
   exec /usr/local/sbin/stargate-uninstall $PURGE
 fi
 
@@ -67,4 +71,5 @@ tar -C "$tmp" -xzf "$tmp/$NAME.tar.gz"
 : "${STARGATE_XRAY_BASE:=${MIRROR}https://github.com/XTLS/Xray-core/releases/latest/download}"
 : "${STARGATE_GEO_BASE:=${MIRROR}https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download}"
 export STARGATE_XRAY_BASE STARGATE_GEO_BASE
-sh "$tmp/$NAME/scripts/install.sh"
+if [ "$YES" = 1 ]; then set -- -y; else set --; fi
+sh "$tmp/$NAME/scripts/install.sh" "$@"
