@@ -37,3 +37,7 @@ StarGate 是 Star 系列中的代理网关:基于 Xray,Linux 上作为透明代�
 
     unshare -rn sh prototype/netns-smoke.sh   # nft/路由 应用与清理(无需 Xray)
     # 真实 Xray 的完整 run 流程见 prototype/netns-run.sh
+
+## 许可证
+
+[MIT](LICENSE)。StarGate 不包含 Xray 与规则数据:运行时从各自的官方发布下载,分别遵循其许可证(Xray-core 为 MPL-2.0,v2ray-rules-dat 为 GPL-3.0)。界面组件来自同样以 MIT 发布的 [starui](https://github.com/huanfeng/starui)。
