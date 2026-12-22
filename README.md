@@ -17,7 +17,7 @@ StarGate 是 Star 系列中的代理网关:基于 Xray,Linux 上作为透明代�
     # 全自动(缺依赖时直接用 apt/dnf/apk 等安装,不询问): ... | sudo sh -s -- -y
     # GitHub 访问慢时加镜像前缀: STARGATE_MIRROR=https://<镜像>/ sudo -E sh get.sh
 
-缺少依赖时会询问是否用系统包管理器安装(`curl | sh` 时从终端读取确认;无终端则需加 `-y`)。脚本会校验 sha256、安装 stargate 与 Xray/geodata、启用 systemd 服务。重复运行即升级(会重启服务,期间代理短暂中断)。容器(LXC)里需在宿主机先加载 `nft_tproxy nft_socket`。
+缺少依赖时会询问是否用系统包管理器安装(`curl | sh` 时从终端读取确认;无终端则需加 `-y`)。脚本会校验 sha256、安装 stargate 与 Xray/geodata、启用 systemd 服务。重复运行即升级(会重启服务,期间代理短暂中断)。**在网关本机上**安装或升级时,本机出站默认不经过代理,可能连不上 GitHub:让 curl 走 StarGate 自己的本地 socks 入口即可,例如 `curl -fsSL …/get.sh | sudo ALL_PROXY=socks5h://127.0.0.1:<helper 端口> sh`(也可用 `STARGATE_MIRROR`)。容器(LXC)里需在宿主机先加载 `nft_tproxy nft_socket`。
 
 **卸载**:`sudo stargate-uninstall`(保留数据)或 `sudo stargate-uninstall --purge`(同时删除数据与 Xray),加 `-y` 跳过确认。卸载前先把客户端的网关/DHCP 改回主路由。
 
