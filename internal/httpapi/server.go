@@ -132,7 +132,7 @@ func (s *Server) Handler() http.Handler {
 	open("GET /healthz", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
 	open("GET /api/auth/auto", http.HandlerFunc(s.autoLogin))
 	open("GET /api/auth/info", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]bool{"desktop": s.Desktop})
+		writeJSON(w, http.StatusOK, map[string]any{"desktop": s.Desktop, "version": version.Version})
 	}))
 	open("GET /api/guide", http.HandlerFunc(s.guide))
 	open("GET /api/spec", http.HandlerFunc(s.spec))

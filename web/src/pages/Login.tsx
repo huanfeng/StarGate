@@ -22,9 +22,9 @@ function DesktopExpired() {
 }
 
 export default function Login() {
-  const info = useQuery({ queryKey: ['auth-info'], queryFn: () => api<{ desktop: boolean }>('/api/auth/info'), staleTime: Infinity })
+  const info = useQuery({ queryKey: ['auth-info'], queryFn: () => api<{ desktop: boolean; version: string }>('/api/auth/info'), staleTime: Infinity })
   if (info.data?.desktop) return <DesktopExpired />
-  return <LoginForm />
+  return <LoginForm version={info.data?.version} />
 }
 
 /** 记住账户只存用户名;密码交给浏览器的密码管理器 */
@@ -48,7 +48,7 @@ function store(key: string, value: string | null) {
   }
 }
 
-function LoginForm() {
+function LoginForm({ version }: { version?: string }) {
   const qc = useQueryClient()
   const [username, setUsername] = useState(() => stored(REMEMBER_KEY) ?? '')
   const [rememberName, setRememberName] = useState(() => stored(REMEMBER_KEY) !== null)
@@ -107,6 +107,7 @@ function LoginForm() {
           </Button>
         </div>
         <p className="mt-4 text-xs text-muted">首次启动的初始密码会打印在服务日志中(journalctl -u stargate)。</p>
+        {version && <p className="mt-2 text-center text-xs text-muted">StarGate v{version}</p>}
       </form>
     </div>
   )

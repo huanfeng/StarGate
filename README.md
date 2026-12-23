@@ -33,6 +33,8 @@ StarGate 是 Star 系列中的代理网关:基于 Xray,Linux 上作为透明代�
 
 ## 开发
 
+版本号以根目录 `VERSION` 为准(与 `internal/version` 的 `Base` 一致,有测试保证);发版前先改它再打同号的 `v*` 标签。未经发布流程的构建显示为「版本号-dev+提交号」。界面在登录页和侧栏底部显示版本。
+
 本机未装 Go/Node,通过 docker 构建(见 Makefile):
 
     make test      # Go 测试

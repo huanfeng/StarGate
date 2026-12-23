@@ -5,6 +5,7 @@ import { AppShell as StarAppShell, Button, SidebarAccount, useConfirm } from '@s
 import { api, type ChangesData, type MutateResp, type StatusData } from '../lib/api'
 import { onError } from '../lib/notify'
 import { Logo } from './Logo'
+import { VersionBadge } from './VersionBadge'
 
 type NavEntry = { to: string; label: string; icon: typeof Gauge; end?: boolean; gatewayOnly?: boolean }
 const navGroups: { title?: string; items: NavEntry[] }[] = [
@@ -89,7 +90,7 @@ export function AppShell({ username }: { username: string }) {
   const status = useQuery({ queryKey: ['status'], queryFn: () => api<StatusData>('/api/status') })
   const client = status.data?.run_mode === 'client'
   // 桌面客户端没有账号,不显示账号/退出登录
-  const info = useQuery({ queryKey: ['auth-info'], queryFn: () => api<{ desktop: boolean }>('/api/auth/info'), staleTime: Infinity })
+  const info = useQuery({ queryKey: ['auth-info'], queryFn: () => api<{ desktop: boolean; version: string }>('/api/auth/info'), staleTime: Infinity })
   const logout = useMutation({
     mutationFn: () => api('/api/auth/logout', { method: 'POST' }),
     // 整页刷新回到登录页,同时清掉所有缓存的数据
@@ -98,7 +99,12 @@ export function AppShell({ username }: { username: string }) {
   const nav = navGroups.map((g) => ({ title: g.title, items: g.items.filter((i) => !(client && i.gatewayOnly)) }))
   return (
     <StarAppShell
-      brand={<Logo />}
+      brand={
+        <div className="flex items-center gap-2">
+          <Logo />
+          {info.data?.version && <VersionBadge version={info.data.version} />}
+        </div>
+      }
       nav={nav}
       banner={<PendingBar />}
       sidebarFooter={
