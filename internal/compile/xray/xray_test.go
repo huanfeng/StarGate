@@ -612,3 +612,19 @@ func TestInboundMultipleListenAddresses(t *testing.T) {
 		t.Fatalf("default listen: %v", got)
 	}
 }
+
+// Xray 26.12 rejects the nested vnext/servers outbound settings.
+func TestOutboundSettingsAreFlat(t *testing.T) {
+	for _, proto := range []string{"vless", "vmess", "trojan", "ss", "socks", "http"} {
+		n := &node.Node{Protocol: proto, Address: "node.example", Port: 443,
+			Params: map[string]string{"id": "u", "password": "p", "user": "a", "method": "aes-128-gcm"}}
+		o, err := Outbound(n, "t")
+		if err != nil {
+			t.Fatalf("%s: %v", proto, err)
+		}
+		s := o["settings"].(m)
+		if s["address"] != "node.example" || s["port"] != 443 || s["vnext"] != nil || s["servers"] != nil {
+			t.Errorf("%s: settings not flat: %v", proto, s)
+		}
+	}
+}

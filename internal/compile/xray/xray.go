@@ -865,32 +865,32 @@ func BuildProbe(nodes []*node.Node, ports []int) ([]byte, map[string]error) {
 func Outbound(n *node.Node, tag string) (m, error) {
 	p := n.Params
 	o := m{"tag": tag}
+	// Outbound settings are flat ("address", "port", ... directly in
+	// "settings"): Xray 26.12 removed the nested vnext/servers forms.
 	switch n.Protocol {
 	case "vless":
-		user := m{"id": p["id"], "encryption": orDefault(p["encryption"], "none")}
+		settings := m{"address": n.Address, "port": n.Port, "id": p["id"], "encryption": orDefault(p["encryption"], "none")}
 		if p["flow"] != "" {
-			user["flow"] = p["flow"]
+			settings["flow"] = p["flow"]
 		}
 		o["protocol"] = "vless"
-		o["settings"] = m{"vnext": []any{m{"address": n.Address, "port": n.Port, "users": []any{user}}}}
+		o["settings"] = settings
 	case "vmess":
-		aid, _ := strconv.Atoi(p["aid"])
 		o["protocol"] = "vmess"
-		o["settings"] = m{"vnext": []any{m{"address": n.Address, "port": n.Port, "users": []any{
-			m{"id": p["id"], "alterId": aid, "security": orDefault(p["scy"], "auto")}}}}}
+		o["settings"] = m{"address": n.Address, "port": n.Port, "id": p["id"], "security": orDefault(p["scy"], "auto")}
 	case "trojan":
 		o["protocol"] = "trojan"
-		o["settings"] = m{"servers": []any{m{"address": n.Address, "port": n.Port, "password": p["password"]}}}
+		o["settings"] = m{"address": n.Address, "port": n.Port, "password": p["password"]}
 	case "ss":
 		o["protocol"] = "shadowsocks"
-		o["settings"] = m{"servers": []any{m{"address": n.Address, "port": n.Port, "method": p["method"], "password": p["password"]}}}
+		o["settings"] = m{"address": n.Address, "port": n.Port, "method": p["method"], "password": p["password"]}
 	case "socks", "http":
-		srv := m{"address": n.Address, "port": n.Port}
+		settings := m{"address": n.Address, "port": n.Port}
 		if p["user"] != "" || p["password"] != "" {
-			srv["users"] = []any{m{"user": p["user"], "pass": p["password"]}}
+			settings["user"], settings["pass"] = p["user"], p["password"]
 		}
 		o["protocol"] = n.Protocol
-		o["settings"] = m{"servers": []any{srv}}
+		o["settings"] = settings
 	case "hysteria2":
 		o["protocol"] = "hysteria"
 		o["settings"] = m{"version": 2, "address": n.Address, "port": n.Port}
