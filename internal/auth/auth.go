@@ -202,12 +202,15 @@ func (s *Sessions) save() {
 	}
 }
 
-func (s *Sessions) New() string {
+func (s *Sessions) New() string { return s.NewTTL(s.TTL()) }
+
+// NewTTL creates a session with its own lifetime.
+func (s *Sessions) NewTTL(ttl time.Duration) string {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	tok := base64.RawURLEncoding.EncodeToString(b)
 	s.mu.Lock()
-	s.m[key(tok)] = time.Now().Add(s.ttl)
+	s.m[key(tok)] = time.Now().Add(ttl)
 	s.save()
 	s.mu.Unlock()
 	return tok

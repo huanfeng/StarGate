@@ -9,7 +9,9 @@ StarGate(Proxy Gateway Manager)是 Xray 的管理前端,有两种运行模式:
 
 ## 1. 如何调用接口
 
-1. `POST /api/auth/login`,body `{"username","password"}`,取得会话 Cookie。
+网关模式的管理界面默认是 `https://<网关IP>`(自签名证书,curl 加 `-k`),80 端口只做跳转;端口用 `PUT /api/web` 修改。
+
+1. `POST /api/auth/login`,body `{"username","password","remember"}`(`remember:true` 保持登录 30 天),取得会话 Cookie。
 2. 之后所有请求带 Cookie;**写操作(POST/PUT/DELETE)必须带请求头 `X-StarGate: 1`**。
 3. 失败返回 `{"error":"中文原因"}`,原因通常能直接说明哪里填错。
 4. 不要猜字段:`GET` 取回对象,改动后原样 `PUT` 回去(设置、规则、入站、设备都是整体替换)。

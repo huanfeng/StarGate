@@ -187,6 +187,7 @@ function ProxySettings() {
     { id: 'advanced', label: '高级', icon: Wrench },
     { id: 'notify', label: '通知', icon: BellRing },
     { id: 'backup', label: '备份与恢复', icon: Archive },
+    ...(!client ? [{ id: 'access', label: '访问端口', icon: Globe }] : []),
     { id: 'account', label: '管理员账号', icon: UserRound },
   ]
   return (
@@ -435,6 +436,7 @@ function ProxySettings() {
           <NotifySettings />
         </Section>
         <BackupSettings />
+        {!client && <AccessSettings />}
         <AccountSettings />
       </div>
     </div>
@@ -488,6 +490,78 @@ function BackupSettings() {
         />
       </div>
       {confirmNode}
+    </Section>
+  )
+}
+
+interface WebPorts {
+  supported: boolean
+  tls: boolean
+  port: number
+  http_port: number
+  redirecting: boolean
+  redirect_error?: string
+}
+
+/** 管理界面端口:独立接口,保存后立即生效,不经过「应用」 */
+function AccessSettings() {
+  const q = useQuery({ queryKey: ['web-ports'], queryFn: () => api<WebPorts>('/api/web') })
+  const [port, setPort] = useState('')
+  const [httpPort, setHttpPort] = useState('')
+  const { confirm: ask, confirmNode } = useConfirm()
+  useEffect(() => {
+    if (!q.data) return
+    setPort(String(q.data.port))
+    setHttpPort(String(q.data.http_port))
+  }, [q.data])
+  const save = useMutation({
+    mutationFn: () => api<WebPorts>('/api/web', { method: 'PUT', body: { port: Number(port), http_port: Number(httpPort) } }),
+    onSuccess: (data) => {
+      toast.success('访问端口已更新')
+      const moved = data.port !== q.data?.port
+      // 端口变了,当前页面的地址随之失效:跳到新地址(登录状态保留)
+      if (moved) setTimeout(() => window.location.assign(`${location.protocol}//${location.hostname}:${data.port}/settings`), 800)
+      else void q.refetch()
+    },
+    onError,
+  })
+  const d = q.data
+  if (!d?.supported) return null
+  const valid = (v: string, min: number) => /^\d+$/.test(v) && Number(v) >= min && Number(v) <= 65535
+  const same = port === httpPort
+  async function submit() {
+    if (
+      Number(port) !== d!.port &&
+      !(await ask({
+        title: '修改访问端口?',
+        body: `之后要用 ${location.protocol}//${location.hostname}:${port} 访问管理界面。请确认该端口没有被防火墙拦截。`,
+        confirmLabel: '修改',
+      }))
+    )
+      return
+    save.mutate()
+  }
+  return (
+    <Section id="access" icon={Globe} title="访问端口" desc="管理界面的端口,保存后立即生效。">
+      {confirmNode}
+      <Field label={d.tls ? 'HTTPS 端口' : '端口'} hint="默认 443">
+        <Input inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.trim())} />
+      </Field>
+      {d.tls && (
+        <Field
+          label="HTTP 跳转端口"
+          hint={d.redirect_error ? undefined : '访问此端口自动跳到 HTTPS;填 0 关闭'}
+          error={same ? '不能与 HTTPS 端口相同' : d.redirect_error ? `当前未跳转:${d.redirect_error}` : undefined}
+        >
+          <Input inputMode="numeric" value={httpPort} onChange={(e) => setHttpPort(e.target.value.trim())} />
+        </Field>
+      )}
+      <p className="text-xs text-muted md:col-span-2">若运行在 Docker 中:仅 host 网络下这里的修改直接有效,其他网络模式还需要同步修改 Docker 的端口映射。</p>
+      <div className="flex justify-end md:col-span-2">
+        <Button variant="primary" loading={save.isPending} disabled={!valid(port, 1) || !valid(httpPort, 0) || same} onClick={() => void submit()}>
+          保存端口
+        </Button>
+      </div>
     </Section>
   )
 }

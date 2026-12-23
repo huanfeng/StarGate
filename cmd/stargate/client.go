@@ -41,7 +41,7 @@ func cmdClient(st *store.Store) error {
 			fmt.Fprintln(logw, "[stargate] 已设置「总是以管理员身份运行」,但提权被取消,本次以普通权限运行")
 		}
 	}
-	listen := st.D.Settings.WebListen
+	listen := st.D.Settings.ClientListen()
 	if v := os.Getenv("STARGATE_LISTEN"); v != "" {
 		listen = v
 	}

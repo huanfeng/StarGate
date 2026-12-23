@@ -121,19 +121,21 @@ const (
 )
 
 type Settings struct {
-	Interface   string   `json:"interface"`   // LAN interface, informational/doctor
-	TProxyPort  int      `json:"tproxy_port"` // dokodemo-door port
-	Mark        int      `json:"mark"`        // fwmark for TPROXY
-	Table       int      `json:"table"`       // policy routing table
-	DNS         string   `json:"dns"`         // domestic/direct DNS (SmartDNS / router / 223.5.5.5)
-	ActiveNode  string   `json:"active_node"` // node ID or "group:<id>"
-	BlockAds    bool     `json:"block_ads"`   // geosite:category-ads-all -> block
-	Enabled     bool     `json:"enabled"`     // transparent proxy switch
-	XrayBin     string   `json:"xray_bin"`    // path to xray
-	AssetDir    string   `json:"asset_dir"`   // geoip.dat / geosite.dat directory
-	RuntimeDir  string   `json:"runtime_dir"` // generated configs
-	ProxyUDP    bool     `json:"proxy_udp"`   // TPROXY UDP as well
-	WebListen   string   `json:"web_listen"`
+	Interface  string `json:"interface"`   // LAN interface, informational/doctor
+	TProxyPort int    `json:"tproxy_port"` // dokodemo-door port
+	Mark       int    `json:"mark"`        // fwmark for TPROXY
+	Table      int    `json:"table"`       // policy routing table
+	DNS        string `json:"dns"`         // domestic/direct DNS (SmartDNS / router / 223.5.5.5)
+	ActiveNode string `json:"active_node"` // node ID or "group:<id>"
+	BlockAds   bool   `json:"block_ads"`   // geosite:category-ads-all -> block
+	Enabled    bool   `json:"enabled"`     // transparent proxy switch
+	XrayBin    string `json:"xray_bin"`    // path to xray
+	AssetDir   string `json:"asset_dir"`   // geoip.dat / geosite.dat directory
+	RuntimeDir string `json:"runtime_dir"` // generated configs
+	ProxyUDP   bool   `json:"proxy_udp"`   // TPROXY UDP as well
+	WebListen  string `json:"web_listen"`
+	// WebHTTPPort redirects to the HTTPS UI in gateway mode (nil = 80, 0 = off).
+	WebHTTPPort *int     `json:"web_http_port,omitempty"`
 	ExtraBypass []string `json:"extra_bypass,omitempty"` // additional CIDRs never intercepted
 	// SubRefreshHours is the automatic subscription refresh interval; 0 = off.
 	SubRefreshHours int `json:"sub_refresh_hours,omitempty"`
@@ -331,9 +333,42 @@ func (d *Data) Clone() *Data {
 	return &c
 }
 
+// DefaultWebListen is the gateway's HTTPS management address.
+const DefaultWebListen = "0.0.0.0:443"
+
+// ClientListen is the plain-HTTP address of the UI in client mode, which does
+// not use the gateway's HTTPS default.
+func (s *Settings) ClientListen() string {
+	if s.WebListen == DefaultWebListen {
+		return "0.0.0.0:8080"
+	}
+	return s.WebListen
+}
+
+// HTTPPort is the redirect port of the management UI (0 = disabled).
+func (s *Settings) HTTPPort() int {
+	if s.WebHTTPPort == nil {
+		return 80
+	}
+	return *s.WebHTTPPort
+}
+
+// migrateWeb moves installs still on the old plain-HTTP default to HTTPS 443.
+// WebHTTPPort marks migrated data, so a later choice of 8080 is kept.
+func (s *Settings) migrateWeb() {
+	if s.RunMode != RunGateway || s.WebHTTPPort != nil {
+		return
+	}
+	if s.WebListen == "0.0.0.0:8080" {
+		s.WebListen = DefaultWebListen
+	}
+	port := 80
+	s.WebHTTPPort = &port
+}
+
 func Defaults() Settings {
 	s := Settings{TProxyPort: 12345, Mark: 1, Table: 100, DNS: "223.5.5.5", XrayBin: "/opt/stargate/xray/current/xray",
-		AssetDir: "/opt/stargate/xray", RuntimeDir: "/run/stargate", WebListen: "0.0.0.0:8080", ProxyUDP: true, BlockAds: false}
+		AssetDir: "/opt/stargate/xray", RuntimeDir: "/run/stargate", WebListen: DefaultWebListen, ProxyUDP: true, BlockAds: false}
 	platformDefaults(&s)
 	s.Normalize()
 	return s
@@ -395,6 +430,7 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	s.D.Settings.Normalize()
+	s.D.Settings.migrateWeb()
 	s.D.Notify.Norm()
 	for _, n := range s.D.Nodes {
 		n.MigrateLatency()

@@ -5,7 +5,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
-	"net/http"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -122,7 +122,7 @@ func dispatch(dataPath string, args []string) error {
 	case "run":
 		return cmdRun(st)
 	case "serve":
-		return cmdServe(st)
+		return cmdServe(st, dataPath)
 	case "client":
 		return cmdClient(st)
 	case "version":
@@ -142,6 +142,7 @@ func dispatch(dataPath string, args []string) error {
 			if err := auth.SetCredentials(st, args[2], pw, allowWeak()); err != nil {
 				return err
 			}
+			dropSessions(dataPath)
 			fmt.Println("已更新管理员账号")
 			return nil
 		}
@@ -154,6 +155,7 @@ func dispatch(dataPath string, args []string) error {
 		if err := auth.SetCredentials(st, user, pw, true); err != nil {
 			return err
 		}
+		dropSessions(dataPath)
 		fmt.Printf("用户名: %s\n新密码: %s\n", user, pw)
 		return nil
 	}
@@ -166,6 +168,17 @@ func plan(st *store.Store) gateway.Plan { return service.PlanFor(&st.D) }
 func setSetting(s *store.Settings, k, v string) error {
 	b := v == "1" || v == "true" || v == "on"
 	switch k {
+	case "web_listen": // 管理界面(网关模式为 HTTPS),重启服务后生效
+		if _, _, err := net.SplitHostPort(v); err != nil {
+			return fmt.Errorf("应为 地址:端口: %s", v)
+		}
+		s.WebListen = v
+	case "web_http_port": // 0 = 关闭 HTTP 跳转
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 65535 {
+			return fmt.Errorf("端口无效: %s", v)
+		}
+		s.WebHTTPPort = &n
 	case "dns":
 		s.DNS = v
 	case "xray_bin":
@@ -410,7 +423,7 @@ func allowWeak() bool { return os.Getenv("STARGATE_ALLOW_WEAK_PASSWORD") == "1" 
 
 // cmdServe runs the web UI and, if it was enabled before, the transparent proxy.
 // Rules are always removed on exit; they are re-created on the next start.
-func cmdServe(st *store.Store) error {
+func cmdServe(st *store.Store, dataPath string) error {
 	weak := allowWeak()
 	gen, err := auth.Ensure(st, os.Getenv("STARGATE_ADMIN_USER"), os.Getenv("STARGATE_ADMIN_PASSWORD"), weak)
 	if err != nil {
@@ -427,22 +440,17 @@ func cmdServe(st *store.Store) error {
 	svc := service.New(st, gw, logs)
 	srv := httpapi.New(st, svc, gw, weak)
 
-	listen := st.D.Settings.WebListen
-	if v := os.Getenv("STARGATE_LISTEN"); v != "" {
-		listen = v
-	}
-	hs := &http.Server{Addr: listen, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-
-	errc := make(chan error, 1)
-	go func() { errc <- hs.ListenAndServe() }()
+	web, err := startWeb(st, srv, dataPath)
+	if err != nil {
+		return err
+	}
 	go srv.AutoRefresh(ctx)
 	go svc.Maintain(ctx)
 	svc.Notify.Boot(time.Now())
 	go svc.Notify.Run(ctx)
 	defer svc.Notify.Shutdown()
-	fmt.Fprintf(os.Stderr, "[stargate] Web 管理界面: http://%s (版本 %s)\n", listen, version.Version)
 
 	if st.D.Settings.Enabled {
 		go func() {
@@ -451,14 +459,8 @@ func cmdServe(st *store.Store) error {
 			}
 		}()
 	}
-	select {
-	case err := <-errc:
-		svc.Shutdown()
-		return err
-	case <-ctx.Done():
-	}
+	<-ctx.Done()
 	svc.Shutdown()
-	shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	return hs.Shutdown(shut)
+	web.Close()
+	return nil
 }

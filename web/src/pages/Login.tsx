@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Logo } from '../components/Logo'
-import { Button, Field, Input } from '@star/ui'
+import { Button, Field, Input, Switch } from '@star/ui'
 import { api } from '../lib/api'
 
 /** 桌面客户端没有账号密码:会话失效时提示从托盘重新进入 */
@@ -27,9 +27,32 @@ export default function Login() {
   return <LoginForm />
 }
 
+/** 记住账户只存用户名;密码交给浏览器的密码管理器 */
+const REMEMBER_KEY = 'stargate.login.username'
+const KEEP_KEY = 'stargate.login.keep'
+
+function stored(key: string) {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function store(key: string, value: string | null) {
+  try {
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
+  } catch {
+    // 浏览器禁用了本地存储:只是下次不自动填写
+  }
+}
+
 function LoginForm() {
   const qc = useQueryClient()
-  const [username, setUsername] = useState('')
+  const [username, setUsername] = useState(() => stored(REMEMBER_KEY) ?? '')
+  const [rememberName, setRememberName] = useState(() => stored(REMEMBER_KEY) !== null)
+  const [keep, setKeep] = useState(() => stored(KEEP_KEY) === '1')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -39,7 +62,9 @@ function LoginForm() {
     setBusy(true)
     setError('')
     try {
-      await api('/api/auth/login', { method: 'POST', body: { username, password } })
+      await api('/api/auth/login', { method: 'POST', body: { username, password, remember: keep } })
+      store(REMEMBER_KEY, rememberName ? username : null)
+      store(KEEP_KEY, keep ? '1' : null)
       await qc.invalidateQueries({ queryKey: ['me'] })
     } catch (err) {
       setError((err as Error).message)
@@ -55,11 +80,28 @@ function LoginForm() {
         <Logo className="mb-6" />
         <div className="grid gap-4">
           <Field label="用户名">
-            <Input name="username" autoComplete="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} />
+            <Input name="username" autoComplete="username" autoFocus={!username} value={username} onChange={(e) => setUsername(e.target.value)} />
           </Field>
           <Field label="密码" error={error}>
-            <Input name="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <Input
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              autoFocus={!!username}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
           </Field>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
+            <label className="flex items-center gap-2">
+              <Switch checked={rememberName} onCheckedChange={setRememberName} />
+              记住账户
+            </label>
+            <label className="flex items-center gap-2">
+              <Switch checked={keep} onCheckedChange={setKeep} />
+              保持登录 30 天
+            </label>
+          </div>
           <Button type="submit" variant="primary" size="lg" loading={busy} disabled={!username || !password}>
             登录
           </Button>

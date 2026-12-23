@@ -47,6 +47,7 @@ func changedSections(old, cur *store.Data) []string {
 	}
 	for _, x := range []*store.Settings{&so, &sc} { // fields that do not affect the running proxy
 		x.ActiveNode, x.ProxyMode, x.Enabled = "", "", false
+		x.WebListen, x.WebHTTPPort = "", nil // applied by their own endpoint
 		x.TestURL, x.SpeedURL, x.GeoBase, x.XrayBase = "", "", "", ""
 	}
 	if !reflect.DeepEqual(so, sc) {

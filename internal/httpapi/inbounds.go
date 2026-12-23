@@ -17,6 +17,8 @@ func (s *Server) listInbounds(w http.ResponseWriter, r *http.Request) (any, erro
 	return out, nil
 }
 
+const webPortName, httpPortName = "Web 管理界面", "HTTP 跳转"
+
 // systemPorts are ports StarGate itself uses (cannot be taken by an inbound).
 func systemPorts(set store.Settings) map[int]string {
 	p := map[int]string{set.APIPort: "Xray API", set.HelperPort: "StarGate 内部代理", set.TProxyPort: "TPROXY"}
@@ -25,8 +27,11 @@ func systemPorts(set store.Settings) map[int]string {
 	}
 	if _, ps, err := net.SplitHostPort(set.WebListen); err == nil {
 		if n, _ := strconv.Atoi(ps); n > 0 {
-			p[n] = "Web 管理界面"
+			p[n] = webPortName
 		}
+	}
+	if n := set.HTTPPort(); n > 0 && !set.IsClient() {
+		p[n] = httpPortName
 	}
 	return p
 }

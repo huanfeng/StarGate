@@ -691,6 +691,7 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) (any, error) {
 		// Machine-local values stay as they are on this host.
 		local := cur.Settings
 		set.XrayBin, set.AssetDir, set.RuntimeDir, set.WebListen = local.XrayBin, local.AssetDir, local.RuntimeDir, local.WebListen
+		set.WebHTTPPort = local.WebHTTPPort
 		set.Mark, set.Table, set.Interface, set.Enabled = local.Mark, local.Table, local.Interface, local.Enabled
 		set.Normalize()
 		cur.Settings = set

@@ -76,7 +76,7 @@ func (s *Server) Snapshot() Snapshot {
 			n++
 			snap.Outbounds = append(snap.Outbounds, Outbound{Target: nd.ID, Name: labels[nd.ID]})
 		}
-		snap.WebURL = "http://" + loopbackHost(set.WebListen)
+		snap.WebURL = "http://" + loopbackHost(set.ClientListen())
 		if gid, ok := strings.CutPrefix(set.ActiveNode, "group:"); ok {
 			snap.ActiveGroup = gid
 		}

@@ -23,6 +23,10 @@ StarGate 是 Star 系列中的代理网关:基于 Xray,Linux 上作为透明代�
 
 **Windows**:`scoop bucket add huanfeng https://github.com/huanfeng/scoop-bucket && scoop install stargate`,或从 Release 下载 zip 解压;卸载用 `scoop uninstall stargate` 或直接删除目录。
 
+## 访问管理界面(网关)
+
+默认 `https://<网关IP>`(443,自签名证书),访问 80 端口自动跳转。两个端口可在「设置 → 访问端口」修改(HTTP 端口填 0 关闭跳转),改完立即生效。改错进不去时在网关上执行 `sudo systemctl stop stargate && sudo stargate set web_listen 0.0.0.0:443 && sudo systemctl start stargate`(`web_http_port` 同理;透明代理期间会短暂中断)。从 0.1.x 升级时,旧默认的 `8080` 自动改为 443;自己改过的地址保持不变,但同样改为 HTTPS。在前面另有 TLS 反向代理时,设 `STARGATE_TLS=0` 使用明文 HTTP。
+
 ## Windows 客户端
 
 `make windows` 生成 `dist/stargate-*-windows-amd64.zip`(托盘 + Web 配置,系统代理 / TUN,对标 v2rayN),说明见 [packaging/windows/README.txt](packaging/windows/README.txt) 与架构文档 §8.2–8.4。
@@ -38,7 +42,7 @@ StarGate 是 Star 系列中的代理网关:基于 Xray,Linux 上作为透明代�
 开发时允许弱密码(**仅限开发**):
 
     STARGATE_DATA=/tmp/stargate.json STARGATE_LISTEN=127.0.0.1:8080 \
-    STARGATE_ADMIN_USER=dev STARGATE_ADMIN_PASSWORD=dev STARGATE_ALLOW_WEAK_PASSWORD=1 ./bin/stargate serve
+    STARGATE_TLS=0 STARGATE_ADMIN_USER=dev STARGATE_ADMIN_PASSWORD=dev STARGATE_ALLOW_WEAK_PASSWORD=1 ./bin/stargate serve
 
 ## 登录与密码
 

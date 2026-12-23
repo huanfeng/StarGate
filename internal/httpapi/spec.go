@@ -100,6 +100,8 @@ var routeDocs = map[string]routeDoc{
 	"POST /api/subscriptions/refresh":      {"刷新全部订阅", "", "", effAction},
 	"POST /api/subscriptions/{id}/refresh": {"刷新一个订阅", "", "", effAction},
 
+	"GET /api/web":             {"管理界面访问端口与 HTTP 跳转状态", "", "{supported, tls, port, http_port, redirecting, redirect_error}", effRead},
+	"PUT /api/web":             {"修改访问端口,立即生效(之后请用新端口访问)", `{"port":443,"http_port":80} ;http_port=0 关闭跳转`, "同 GET /api/web", effNow},
 	"GET /api/settings":        {"全部设置。修改请取回整个对象、改字段后用 PUT 整体写回", "", "设置对象(含 dns、remote_dns、run_mode、system_proxy、tun、sys_proxy_* …)", effRead},
 	"PUT /api/settings":        {"保存设置(整体)。校验失败返回 400 与中文原因", "GET /api/settings 返回的对象(改动后)", "{pending}", effStaged},
 	"GET /api/stats":           {"Xray 实时流量计数(累计,按入站/出口)", "", "", effRead},

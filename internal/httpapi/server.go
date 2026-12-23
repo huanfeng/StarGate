@@ -39,7 +39,8 @@ type Server struct {
 	Sessions  *auth.Sessions
 	Limiter   *auth.Limiter
 	AllowWeak bool
-	Secure    bool // set Secure on cookies (when served over HTTPS)
+	Web       WebControl // nil = ports cannot be changed here
+	Secure    bool       // set Secure on cookies (when served over HTTPS)
 
 	routes []string // registered patterns (for /api/spec)
 
@@ -61,6 +62,12 @@ func New(st *store.Store, svc *service.Service, gw *gateway.Gateway, allowWeak b
 	return &Server{St: st, Svc: svc, GW: gw, Sessions: auth.NewSessions(7 * 24 * time.Hour),
 		Limiter: auth.NewLimiter(8, 10*time.Minute), AllowWeak: allowWeak}
 }
+
+// Lifetimes of a password login: default, and with "stay signed in".
+const (
+	shortSession    = 12 * time.Hour
+	rememberSession = 30 * 24 * time.Hour
+)
 
 type apiErr struct {
 	code int
@@ -201,6 +208,8 @@ func (s *Server) Handler() http.Handler {
 	api("POST /api/subscriptions/refresh", s.refreshSubs)
 	api("POST /api/subscriptions/{id}/refresh", s.refreshSubs)
 
+	api("GET /api/web", s.getWeb)
+	api("PUT /api/web", s.putWeb)
 	api("GET /api/settings", s.getSettings)
 	api("PUT /api/settings", s.putSettings)
 	api("GET /api/stats", s.stats)
@@ -300,7 +309,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) (any, error) {
 		s.Svc.Notify.Emit(notify.Event{Type: "auth.blocked", Key: ip, Msg: "来自 " + ip + " 的登录失败次数过多,已被暂时封禁。"})
 		return nil, apiErr{http.StatusTooManyRequests, "登录失败次数过多,请稍后再试"}
 	}
-	var in struct{ Username, Password string }
+	var in struct {
+		Username, Password string
+		Remember           bool
+	}
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
@@ -314,8 +326,13 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, apiErr{http.StatusUnauthorized, "用户名或密码错误"}
 	}
 	s.Limiter.Reset(ip)
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: s.Sessions.New(), Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteStrictMode, Secure: s.Secure, MaxAge: int(s.Sessions.TTL() / time.Second)})
+	// Without "stay signed in" the cookie ends with the browser session.
+	ttl, maxAge := shortSession, 0
+	if in.Remember {
+		ttl, maxAge = rememberSession, int(rememberSession/time.Second)
+	}
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: s.Sessions.NewTTL(ttl), Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteStrictMode, Secure: s.Secure, MaxAge: maxAge})
 	return map[string]string{"username": a.Username}, nil
 }
 

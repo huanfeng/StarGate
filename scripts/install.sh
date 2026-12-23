@@ -112,7 +112,10 @@ install -m 0644 "$here/../packaging/systemd/stargate.service" /etc/systemd/syste
 if [ ! -f /etc/stargate/stargate.env ]; then
   cat > /etc/stargate/stargate.env <<'ENV'
 # StarGate 环境配置(0600)。取消注释以自定义:
-#STARGATE_LISTEN=0.0.0.0:8080
+# 管理界面默认 https://<本机IP>(443,自签名证书),80 跳转;端口可在网页「设置 → 访问端口」修改。
+# 指定下面两项会固定地址(网页中不可改);STARGATE_TLS=0 改用明文 HTTP。
+#STARGATE_LISTEN=0.0.0.0:443
+#STARGATE_TLS=0
 #STARGATE_ADMIN_USER=admin
 #STARGATE_ADMIN_PASSWORD=
 # 仅限开发环境,允许弱密码:
@@ -136,7 +139,8 @@ systemctl restart stargate.service
 sleep 1
 
 echo
-echo "安装完成。Web 管理界面: http://<本机IP>:8080"
+echo "安装完成。Web 管理界面: https://<本机IP> (自签名证书,浏览器首次访问需手动信任;指纹见 journalctl -u stargate)"
+echo "从旧版本升级: 默认的 http://<本机IP>:8080 已改为 https://<本机IP>"
 echo "首次启动的随机初始密码(仅显示一次):"
 echo "    journalctl -u stargate | grep 初始密码"
 echo "透明代理默认未启用;在 Web 中添加订阅、选择节点后再打开开关。"
