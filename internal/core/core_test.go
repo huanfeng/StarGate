@@ -16,6 +16,14 @@ import (
 	"testing"
 )
 
+// TestMain keeps every test offline: no test may reach GitHub or a mirror.
+func TestMain(m *testing.M) {
+	dead := "http://127.0.0.1:1"
+	officialXray, officialGeo, xrayAPI = dead+latestPath, dead+latestPath, dead+"/api"
+	xrayMirrors, geoMirrors = nil, nil
+	os.Exit(m.Run())
+}
+
 func TestSha256From(t *testing.T) {
 	h := strings.Repeat("ab", 32)
 	cases := map[string]string{

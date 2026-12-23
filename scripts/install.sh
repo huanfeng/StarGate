@@ -21,9 +21,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 [ -n "$STARGATE_SRC" ] || STARGATE_SRC="$here/../bin/stargate"
 [ -x "$STARGATE_SRC" ] || { echo "找不到 stargate 可执行文件: $STARGATE_SRC (用 --stargate 指定)" >&2; exit 1; }
 
+# 首次安装使用测试过的 Xray 版本并按内置 sha256 校验(与 internal/core/sources.go 一致)
+XRAY_VERSION=26.12.22
 case "$(uname -m)" in
-  x86_64|amd64) XARCH=64 ;;
-  aarch64|arm64) XARCH=arm64-v8a ;;
+  x86_64|amd64) XARCH=64; XSHA=70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e ;;
+  aarch64|arm64) XARCH=arm64-v8a; XSHA=8285bb6947cd549abdee391ec022860bdf1230a410b4fc57bd2ecbedbe9c4bd6 ;;
   *) echo "不支持的架构: $(uname -m)" >&2; exit 1 ;;
 esac
 
@@ -62,8 +64,40 @@ if [ -n "$missing" ]; then
   done
 fi
 
-XRAY_BASE=${STARGATE_XRAY_BASE:-https://github.com/XTLS/Xray-core/releases/latest/download}
-GEO_BASE=${STARGATE_GEO_BASE:-https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download}
+# 下载源: 自定义地址(STARGATE_XRAY_BASE / STARGATE_GEO_BASE)→ GitHub → 加速站
+XRAY_GH=https://github.com/XTLS/Xray-core/releases/download/v$XRAY_VERSION
+XRAY_SOURCES="$XRAY_GH https://gh-proxy.com/$XRAY_GH https://ghproxy.net/$XRAY_GH"
+if [ -n "${STARGATE_XRAY_BASE:-}" ]; then
+  custom=$(printf '%s' "$STARGATE_XRAY_BASE" | sed "s#/releases/latest/download#/releases/download/v$XRAY_VERSION#")
+  XRAY_SOURCES="$custom $XRAY_SOURCES"
+fi
+GEO_GH=https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download
+GEO_SOURCES="${STARGATE_GEO_BASE:-} $GEO_GH https://cdn.jsdelivr.net/gh/Loyalsoldier/v2ray-rules-dat@release https://gh-proxy.com/$GEO_GH https://ghproxy.net/$GEO_GH"
+
+# 无数据超过 20 秒就换下一个源
+fetch() { curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 20 -o "$1" "$2"; }
+sha() { sha256sum "$1" | cut -d' ' -f1; }
+
+fetch_xray() {
+  for src in $XRAY_SOURCES; do
+    echo "    下载 $src"
+    if fetch "$tmp/xray.zip" "$src/Xray-linux-$XARCH.zip"; then
+      [ "$(sha "$tmp/xray.zip")" = "$XSHA" ] && { echo "    sha256 校验通过"; return 0; }
+      echo "    内容与内置校验值不符,换下一个源" >&2
+    fi
+  done
+  return 1
+}
+
+fetch_geo() {
+  for src in $GEO_SOURCES; do
+    fetch "$tmp/$1" "$src/$1" && fetch "$tmp/$1.sum" "$src/$1.sha256sum" || continue
+    [ -s "$tmp/$1" ] && [ "$(sha "$tmp/$1")" = "$(cut -d' ' -f1 "$tmp/$1.sum")" ] && { echo "    $1 来自 $src"; return 0; }
+    echo "    $1 校验失败,换下一个源" >&2
+  done
+  return 1
+}
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -77,32 +111,35 @@ mkdir -p /etc/stargate /var/lib/stargate /opt/stargate/xray
 chmod 0750 /var/lib/stargate
 
 echo "==> 安装 Xray"
-if [ -n "${STARGATE_XRAY_ZIP:-}" ]; then
-  cp "$STARGATE_XRAY_ZIP" "$tmp/xray.zip"
+have=""
+[ -x /opt/stargate/xray/current/xray ] && have=$(/opt/stargate/xray/current/xray version 2>/dev/null | head -1 | awk '{print $2}')
+# 已安装且不旧于内置版本时保留(不降级你自己更新过的内核)
+if [ -z "${STARGATE_XRAY_ZIP:-}" ] && [ -n "$have" ] &&
+  [ "$(printf '%s\n%s\n' "$XRAY_VERSION" "$have" | sort -V | tail -1)" = "$have" ]; then
+  echo "    保留现有 Xray $have"
 else
-  curl -fsSL -o "$tmp/xray.zip" "$XRAY_BASE/Xray-linux-$XARCH.zip"
-  if curl -fsSL -o "$tmp/xray.dgst" "$XRAY_BASE/Xray-linux-$XARCH.zip.dgst" 2>/dev/null; then
-    want=$(grep -i 'sha2-256' "$tmp/xray.dgst" | head -1 | sed 's/.*= *//')
-    got=$(sha256sum "$tmp/xray.zip" | cut -d' ' -f1)
-    [ -n "$want" ] && [ "$want" = "$got" ] || { echo "Xray 校验失败 (期望 $want, 实际 $got)" >&2; exit 1; }
-    echo "    sha256 校验通过(注意: 摘要与程序来自同一来源)"
+  if [ -n "${STARGATE_XRAY_ZIP:-}" ]; then
+    cp "$STARGATE_XRAY_ZIP" "$tmp/xray.zip"
   else
-    echo "    警告: 未取得 .dgst,跳过校验" >&2
+    fetch_xray || { echo "Xray 下载失败。可手动下载后用 STARGATE_XRAY_ZIP=/路径/Xray-linux-$XARCH.zip 安装" >&2; exit 1; }
   fi
+  mkdir -p "$tmp/x"
+  unzip -q -o "$tmp/xray.zip" xray -d "$tmp/x"
+  ver=$("$tmp/x/xray" version | head -1 | awk '{print $2}')
+  [ -n "$ver" ] || { echo "无法识别 Xray 版本" >&2; exit 1; }
+  mkdir -p "/opt/stargate/xray/$ver"
+  install -m 0755 "$tmp/x/xray" "/opt/stargate/xray/$ver/xray"
+  ln -sfn "/opt/stargate/xray/$ver" /opt/stargate/xray/current
+  echo "    Xray $ver"
 fi
-mkdir -p "$tmp/x"
-unzip -q -o "$tmp/xray.zip" xray -d "$tmp/x"
-ver=$("$tmp/x/xray" version | head -1 | awk '{print $2}')
-[ -n "$ver" ] || { echo "无法识别 Xray 版本" >&2; exit 1; }
-mkdir -p "/opt/stargate/xray/$ver"
-install -m 0755 "$tmp/x/xray" "/opt/stargate/xray/$ver/xray"
-ln -sfn "/opt/stargate/xray/$ver" /opt/stargate/xray/current
-echo "    Xray $ver"
 
 echo "==> 安装 geodata"
 for f in geoip.dat geosite.dat; do
   if [ -n "${STARGATE_GEO_DIR:-}" ]; then cp "$STARGATE_GEO_DIR/$f" "$tmp/$f"
-  else curl -fsSL -o "$tmp/$f" "$GEO_BASE/$f"; fi
+  elif ! fetch_geo "$f"; then
+    [ -s "/opt/stargate/xray/$f" ] && { echo "    警告: $f 下载失败,保留现有文件" >&2; continue; }
+    echo "$f 下载失败" >&2; exit 1
+  fi
   [ -s "$tmp/$f" ] || { echo "$f 为空" >&2; exit 1; }
   install -m 0644 "$tmp/$f" "/opt/stargate/xray/$f"
 done

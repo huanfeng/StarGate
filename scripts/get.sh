@@ -44,32 +44,59 @@ case "$(uname -m)" in
   *) echo "不支持的架构: $(uname -m)" >&2; exit 1 ;;
 esac
 
-BASE="${MIRROR}https://github.com/$REPO/releases"
+GH="https://github.com/$REPO/releases"
+fetch() { curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 20 -o "$1" "$2"; }
+api() { curl -fsSL --connect-timeout 10 --max-time 30 "https://api.github.com/repos/$REPO/releases/$1" 2>/dev/null; }
+
+if [ -z "$VERSION" ]; then
+  VERSION=$(api latest | sed -n 's/.*"tag_name": *"v\([0-9.]*\)".*/\1/p' | head -1) || VERSION=""
+fi
 if [ -z "$VERSION" ]; then
   # /releases/latest 重定向到 /releases/tag/v<版本>
-  url=$(curl -fsSL -o /dev/null -w '%{url_effective}' "$BASE/latest") || { echo "无法查询最新版本" >&2; exit 1; }
+  url=$(curl -fsSL --connect-timeout 10 -o /dev/null -w '%{url_effective}' "${MIRROR}$GH/latest") || { echo "无法查询最新版本,请用 --version 指定" >&2; exit 1; }
   VERSION=${url##*/v}
 fi
 case "$VERSION" in
   [0-9]*.[0-9]*.[0-9]*) ;;
-  *) echo "无法识别版本号: $VERSION" >&2; exit 1 ;;
+  *) echo "无法识别版本号: $VERSION (请用 --version 指定)" >&2; exit 1 ;;
 esac
 
 NAME="stargate-$VERSION-linux-$ARCH"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+
+# 校验值只从 GitHub 取(直接下载或 API);只有你自己指定了 --mirror 时才信任镜像给的值
+want=""
+if fetch "$tmp/SHA256SUMS" "$GH/download/v$VERSION/SHA256SUMS"; then
+  want=$(grep " $NAME.tar.gz\$" "$tmp/SHA256SUMS" | cut -d' ' -f1)
+fi
+if [ -z "$want" ]; then
+  want=$(api "tags/v$VERSION" | awk -v n="\"$NAME.tar.gz\"" '
+    /"name":/ { hit = index($0, n) > 0 }
+    hit && /"digest":/ { sub(/.*sha256:/, ""); sub(/".*/, ""); print; exit }')
+fi
+if [ -z "$want" ] && [ -n "$MIRROR" ] && fetch "$tmp/SHA256SUMS" "${MIRROR}$GH/download/v$VERSION/SHA256SUMS"; then
+  want=$(grep " $NAME.tar.gz\$" "$tmp/SHA256SUMS" | cut -d' ' -f1)
+  echo "    注意: 无法访问 GitHub,校验值来自你指定的镜像 $MIRROR" >&2
+fi
+[ -n "$want" ] || { echo "无法从 GitHub 获取校验值。如信任某个镜像,请用 --mirror <前缀> 指定" >&2; exit 1; }
+
 echo "==> 下载 StarGate $VERSION ($ARCH)"
-curl -fsSL -o "$tmp/$NAME.tar.gz" "$BASE/download/v$VERSION/$NAME.tar.gz"
-curl -fsSL -o "$tmp/SHA256SUMS" "$BASE/download/v$VERSION/SHA256SUMS"
-want=$(grep " $NAME.tar.gz\$" "$tmp/SHA256SUMS" | cut -d' ' -f1)
-got=$(sha256sum "$tmp/$NAME.tar.gz" | cut -d' ' -f1)
-[ -n "$want" ] && [ "$want" = "$got" ] || { echo "校验失败 (期望 $want, 实际 $got)" >&2; exit 1; }
+ok=0
+for prefix in "$MIRROR" "" https://gh-proxy.com/ https://ghproxy.net/; do
+  fetch "$tmp/$NAME.tar.gz" "${prefix}$GH/download/v$VERSION/$NAME.tar.gz" || continue
+  [ "$(sha256sum "$tmp/$NAME.tar.gz" | cut -d' ' -f1)" = "$want" ] && { ok=1; break; }
+  echo "    校验不符,换下一个源" >&2
+done
+[ "$ok" = 1 ] || { echo "下载失败" >&2; exit 1; }
 echo "    sha256 校验通过"
 
 tar -C "$tmp" -xzf "$tmp/$NAME.tar.gz"
-# Xray/geodata 也走 GitHub,镜像前缀一并生效
-: "${STARGATE_XRAY_BASE:=${MIRROR}https://github.com/XTLS/Xray-core/releases/latest/download}"
-: "${STARGATE_GEO_BASE:=${MIRROR}https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download}"
-export STARGATE_XRAY_BASE STARGATE_GEO_BASE
+# 指定了镜像时让 Xray/geodata 优先走它;否则由 install.sh 按默认顺序尝试
+if [ -n "$MIRROR" ]; then
+  : "${STARGATE_XRAY_BASE:=${MIRROR}https://github.com/XTLS/Xray-core/releases/latest/download}"
+  : "${STARGATE_GEO_BASE:=${MIRROR}https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download}"
+  export STARGATE_XRAY_BASE STARGATE_GEO_BASE
+fi
 if [ "$YES" = 1 ]; then set -- -y; else set --; fi
 sh "$tmp/$NAME/scripts/install.sh" "$@"

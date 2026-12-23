@@ -143,7 +143,7 @@ func (s *Server) task(ctx context.Context, name string) (string, error) {
 		}
 		var parts []string
 		for _, c := range comps {
-			cctx, cancel := context.WithTimeout(ctx, 40*time.Second)
+			cctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 			update := true
 			if c == "xray" {
 				if _, ok := installRootOK(set.XrayBin); !ok {

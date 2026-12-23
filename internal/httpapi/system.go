@@ -508,8 +508,8 @@ func (s *Server) checkCore(w http.ResponseWriter, r *http.Request) (any, error) 
 	}
 	var set store.Settings
 	s.St.View(func(d *store.Data) { set = d.Settings })
-	cl, via := s.downloadClient(20 * time.Second)
-	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	cl, via := s.downloadClient(30 * time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 	if in.Component == "xray" {
 		res, err := core.CheckXray(ctx, cl, set.XrayBase, set.XrayBin)

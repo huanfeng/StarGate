@@ -21,6 +21,8 @@ StarGate 是 Star 系列中的代理网关:基于 Xray,Linux 上作为透明代�
 
 **卸载**:`sudo stargate-uninstall`(保留数据)或 `sudo stargate-uninstall --purge`(同时删除数据与 Xray),加 `-y` 跳过确认。卸载前先把客户端的网关/DHCP 改回主路由。
 
+**下载源**:Xray 与 geodata 依次尝试你填写的地址(设置页的下载地址,或 `STARGATE_XRAY_BASE` / `STARGATE_GEO_BASE`)、GitHub、公共加速站(gh-proxy.com、ghproxy.net,geodata 另有 jsDelivr)。首次安装固定使用测试过的 Xray 版本并按内置 sha256 校验;之后更新的校验值只从 GitHub 获取。自己填写的下载地址视为可信:拿不到 GitHub 校验值时会使用它提供的校验文件。
+
 **Windows**:`scoop bucket add huanfeng https://github.com/huanfeng/scoop-bucket && scoop install stargate`,或从 Release 下载 zip 解压;卸载用 `scoop uninstall stargate` 或直接删除目录。
 
 ## 访问管理界面(网关)

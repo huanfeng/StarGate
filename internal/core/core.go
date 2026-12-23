@@ -78,11 +78,18 @@ type Progress func(stage string, n, total int64)
 
 func noProgress(string, int64, int64) {}
 
+var stallTimeout = 20 * time.Second
+
 func download(ctx context.Context, cl *http.Client, url string, max int64) ([]byte, error) {
 	return downloadP(ctx, cl, url, max, "", noProgress)
 }
 
 func downloadP(ctx context.Context, cl *http.Client, url string, max int64, stage string, pr Progress) ([]byte, error) {
+	// A dead source must not eat the whole job: give up when nothing arrives.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stall := time.AfterFunc(stallTimeout, cancel)
+	defer stall.Stop()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -104,6 +111,9 @@ func downloadP(ctx context.Context, cl *http.Client, url string, max int64, stag
 	last := time.Time{}
 	for {
 		n, err := resp.Body.Read(chunk)
+		if n > 0 {
+			stall.Reset(stallTimeout)
+		}
 		buf.Write(chunk[:n])
 		if int64(buf.Len()) > max {
 			return nil, fmt.Errorf("%s 过大", filepath.Base(url))
@@ -180,6 +190,8 @@ var tagRe = regexp.MustCompile(`/releases/download/([^/]+)/`)
 // its release tag by reading the redirect (no API rate limits). Returns ""
 // when the URL is not a GitHub latest-download link or does not redirect.
 func LatestTag(ctx context.Context, cl *http.Client, url string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
 	c := *cl
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil)
@@ -209,33 +221,62 @@ type GeoRemote struct {
 	Note    string `json:"note,omitempty"`
 }
 
-// CheckGeo compares the local file with the mirror's checksum/tag.
+// CheckGeo compares the local file with the checksum/tag of the first source
+// that answers.
 func CheckGeo(ctx context.Context, cl *http.Client, base, assetDir, name string) (GeoRemote, error) {
-	base = strings.TrimRight(base, "/")
-	var r GeoRemote
-	tag, _ := LatestTag(ctx, cl, base+"/"+name)
-	r.Version = tag
 	local := Geo(assetDir, name)
-	sum, err := download(ctx, cl, base+"/"+name+".sha256sum", 4096)
-	if err == nil {
-		r.SHA256 = sha256From(string(sum))
-	}
-	switch {
-	case r.SHA256 != "":
-		r.Update = r.SHA256 != local.SHA256
-	case tag != "":
-		r.Update = tag != local.Version
-		r.Note = "源未提供校验文件,按版本号比较"
-	default:
-		if err != nil {
-			return r, fmt.Errorf("无法获取远程信息: %w", err)
+	var errs []error
+	for _, src := range sources(base, officialGeo, geoMirrors) {
+		var r GeoRemote
+		tag, _ := LatestTag(ctx, cl, src+"/"+name)
+		r.Version = tag
+		sum, err := download(ctx, cl, src+"/"+name+".sha256sum", 4096)
+		if err == nil {
+			r.SHA256 = sha256From(string(sum))
 		}
-		r.Update, r.Note = true, "无法判断远程版本"
+		switch {
+		case r.SHA256 != "":
+			r.Update = r.SHA256 != local.SHA256
+		case tag != "":
+			r.Update = tag != local.Version
+			r.Note = "源未提供校验文件,按版本号比较"
+		default:
+			if err == nil {
+				err = errors.New("返回的不是校验文件")
+			}
+			errs = append(errs, fmt.Errorf("%s: %w", host(src), err))
+			continue
+		}
+		if local.Missing {
+			r.Update = true
+		}
+		return r, nil
 	}
-	if local.Missing {
-		r.Update = true
+	return GeoRemote{}, fmt.Errorf("无法获取远程信息: %w", errors.Join(errs...))
+}
+
+// fetchGeo downloads one geodata file from a single source and checks it.
+func fetchGeo(ctx context.Context, cl *http.Client, src, name string, pr Progress) (data []byte, sum string, notes []string, err error) {
+	data, err = downloadP(ctx, cl, src+"/"+name, 256<<20, "下载 "+name+"("+host(src)+")", pr)
+	if err != nil {
+		return nil, "", nil, err
 	}
-	return r, nil
+	pr("校验", 0, -1)
+	h := sha256.Sum256(data)
+	sum = hex.EncodeToString(h[:])
+	if b, err := download(ctx, cl, src+"/"+name+".sha256sum", 4096); err == nil {
+		if want := sha256From(string(b)); want == "" || want != sum {
+			return nil, "", nil, errors.New("sha256 校验失败")
+		}
+		notes = append(notes, "sha256 校验通过")
+	} else {
+		notes = append(notes, "源未提供校验文件")
+	}
+	cats, err := checkGeo(name, data)
+	if err != nil {
+		return nil, "", nil, fmt.Errorf("内容检查未通过: %w", err)
+	}
+	return data, sum, append(notes, fmt.Sprintf("包含 %d 个分类", len(cats)), "来源 "+host(src)), nil
 }
 
 // UpdateGeoFile downloads one geodata file, verifies its sha256 (when the
@@ -247,30 +288,29 @@ func UpdateGeoFile(ctx context.Context, cl *http.Client, base, assetDir, name st
 	if pr == nil {
 		pr = noProgress
 	}
-	base = strings.TrimRight(base, "/")
-	var notes []string
-	tag, _ := LatestTag(ctx, cl, base+"/"+name)
-	data, err := downloadP(ctx, cl, base+"/"+name, 256<<20, "下载 "+name, pr)
-	if err != nil {
-		return nil, err
-	}
-	pr("校验", 0, -1)
-	h := sha256.Sum256(data)
-	got := hex.EncodeToString(h[:])
-	if sum, err := download(ctx, cl, base+"/"+name+".sha256sum", 4096); err == nil {
-		want := sha256From(string(sum))
-		if want == "" || want != got {
-			return nil, fmt.Errorf("%s sha256 校验失败", name)
+	var (
+		data      []byte
+		got, from string
+		tag       string
+		notes     []string
+		errs      []error
+	)
+	for _, src := range sources(base, officialGeo, geoMirrors) {
+		d, sum, n, err := fetchGeo(ctx, cl, src, name, pr)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", host(src), err))
+			if ctx.Err() != nil {
+				break
+			}
+			continue
 		}
-		notes = append(notes, "sha256 校验通过")
-	} else {
-		notes = append(notes, "源未提供校验文件")
+		data, got, notes, from = d, sum, n, src
+		tag, _ = LatestTag(ctx, cl, src+"/"+name)
+		break
 	}
-	cats, err := checkGeo(name, data)
-	if err != nil {
-		return nil, fmt.Errorf("%s 内容检查未通过: %w", name, err)
+	if data == nil {
+		return nil, fmt.Errorf("%s 下载失败: %w", name, errors.Join(errs...))
 	}
-	notes = append(notes, fmt.Sprintf("包含 %d 个分类", len(cats)))
 	if err := os.MkdirAll(assetDir, 0o755); err != nil {
 		return nil, err
 	}
@@ -305,7 +345,7 @@ func UpdateGeoFile(ctx context.Context, cl *http.Client, base, assetDir, name st
 	if err := writeAtomic(filepath.Join(assetDir, name), data, 0o644); err != nil {
 		return nil, err
 	}
-	writeMeta(assetDir, name, Meta{Version: tag, SHA256: got, Source: base, Updated: time.Now().Format(time.RFC3339)})
+	writeMeta(assetDir, name, Meta{Version: tag, SHA256: got, Source: from, Updated: time.Now().Format(time.RFC3339)})
 	return notes, nil
 }
 
@@ -351,22 +391,99 @@ type XrayRemote struct {
 	Note    string `json:"note,omitempty"`
 }
 
-// CheckXray reads the latest release tag (GitHub latest-download redirect).
+// CheckXray reports the latest release. A fresh install reports PinnedXray,
+// which is what UpdateXray would install.
 func CheckXray(ctx context.Context, cl *http.Client, base, bin string) (XrayRemote, error) {
 	asset, err := XrayAsset()
 	if err != nil {
 		return XrayRemote{}, err
 	}
-	tag, err := LatestTag(ctx, cl, strings.TrimRight(base, "/")+"/"+asset)
-	if err != nil {
-		return XrayRemote{}, fmt.Errorf("无法获取最新版本: %w", err)
+	cur, curErr := Version(bin)
+	if curErr != nil {
+		return XrayRemote{Version: PinnedXray, Update: true}, nil
 	}
-	if tag == "" {
-		return XrayRemote{Update: true, Note: "镜像不提供版本号,更新时会下载后比较"}, nil
+	if v, _, err := officialRelease(ctx, cl, asset); err == nil {
+		return XrayRemote{Version: v, Update: v != cur}, nil
 	}
-	cur, _ := Version(bin)
-	v := strings.TrimPrefix(tag, "v")
-	return XrayRemote{Version: v, Update: v != cur}, nil
+	var errs []error
+	for _, src := range sources(base, officialXray, xrayMirrors) {
+		tag, err := LatestTag(ctx, cl, src+"/"+asset)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", host(src), err))
+			continue
+		}
+		if tag != "" {
+			v := strings.TrimPrefix(tag, "v")
+			return XrayRemote{Version: v, Update: v != cur}, nil
+		}
+	}
+	if len(errs) > 0 {
+		return XrayRemote{}, fmt.Errorf("无法获取最新版本: %w", errors.Join(errs...))
+	}
+	return XrayRemote{Update: true, Note: "源不提供版本号,更新时会下载后比较"}, nil
+}
+
+// xrayArchive picks what to install and returns the verified zip. A nil zip
+// with a version means that version is already installed.
+func xrayArchive(ctx context.Context, cl *http.Client, base, asset, cur string, pr Progress) ([]byte, string, error) {
+	base = strings.TrimRight(base, "/")
+	custom := base != "" && base != officialXray
+	// A custom base that is not a release layout can only serve "its latest",
+	// with its own checksum: setting it is the user's decision to trust it.
+	trustBase := func() ([]byte, string, error) {
+		data, err := downloadP(ctx, cl, base+"/"+asset, 128<<20, "下载 "+asset+"("+host(base)+")", pr)
+		if err != nil {
+			return nil, "", err
+		}
+		dgst, err := download(ctx, cl, base+"/"+asset+".dgst", 64<<10)
+		if err != nil {
+			return nil, "", fmt.Errorf("无法获取校验文件: %w", err)
+		}
+		h := sha256.Sum256(data)
+		if want := sha256From(string(dgst)); want == "" || want != hex.EncodeToString(h[:]) {
+			return nil, "", errors.New("Xray 压缩包 sha256 校验失败")
+		}
+		return data, "", nil
+	}
+	var version, want string
+	if cur == "" {
+		if custom && !strings.Contains(base, latestPath) {
+			return trustBase()
+		}
+		version, want = PinnedXray, pinnedSHA256[asset]
+	} else {
+		v, d, err := officialRelease(ctx, cl, asset)
+		switch {
+		case err == nil && v == cur:
+			return nil, cur, nil
+		case err == nil:
+			version, want = v, d
+		case custom:
+			return trustBase()
+		case newer(PinnedXray, cur):
+			version, want = PinnedXray, pinnedSHA256[asset]
+		default:
+			return nil, "", fmt.Errorf("%w。为安全起见不使用加速站提供的校验值;可在下载地址中填写你信任的镜像后重试", err)
+		}
+	}
+	var errs []error
+	for _, src := range sources(base, officialXray, xrayMirrors) {
+		u, _ := tagged(src, version)
+		data, err := downloadP(ctx, cl, u+"/"+asset, 128<<20, "下载 Xray "+version+"("+host(src)+")", pr)
+		if err == nil {
+			if h := sha256.Sum256(data); hex.EncodeToString(h[:]) != want {
+				err = errors.New("sha256 校验失败")
+			}
+		}
+		if err == nil {
+			return data, "", nil
+		}
+		errs = append(errs, fmt.Errorf("%s: %w", host(src), err))
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, "", fmt.Errorf("Xray %s 下载失败: %w", version, errors.Join(errs...))
 }
 
 // UpdateXrayP is UpdateXray with progress reporting and a verify hook that
@@ -384,20 +501,13 @@ func UpdateXrayP(ctx context.Context, cl *http.Client, base, bin string, verify 
 	if err != nil {
 		return "", err
 	}
-	base = strings.TrimRight(base, "/")
-	zipData, err := downloadP(ctx, cl, base+"/"+asset, 128<<20, "下载 "+asset, pr)
+	cur, _ := Version(bin)
+	zipData, same, err := xrayArchive(ctx, cl, base, asset, cur, pr)
 	if err != nil {
 		return "", err
 	}
-	dgst, err := download(ctx, cl, base+"/"+asset+".dgst", 64<<10)
-	if err != nil {
-		return "", fmt.Errorf("无法获取校验文件: %w", err)
-	}
-	pr("校验", 0, -1)
-	want := sha256From(string(dgst))
-	h := sha256.Sum256(zipData)
-	if want == "" || want != hex.EncodeToString(h[:]) {
-		return "", errors.New("Xray 压缩包 sha256 校验失败")
+	if zipData == nil {
+		return same, nil
 	}
 	zr, err := zip.NewReader(bytes.NewReader(zipData), int64(len(zipData)))
 	if err != nil {

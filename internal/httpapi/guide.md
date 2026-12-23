@@ -63,6 +63,8 @@ StarGate(Proxy Gateway Manager)是 Xray 的管理前端,有两种运行模式:
 
 DNS 规则的实际内容在 `running_config.dns.servers`,路由在 `running_config.routing.rules`,按顺序读即可还原判定过程。
 
+组件下载失败时:会依次尝试设置的下载地址、GitHub、公共加速站。首次安装 Xray 用内置的已测试版本与校验值;更新到更新版本需要能从 GitHub 取得校验值(否则拒绝,除非设置里填了你信任的 `xray_base`)。
+
 ## 6. 已知坑(不要重复踩)
 
 - 规则模式的兜底必须是 **IP 规则**,不能是 `network: tcp,udp`:后者会让 Xray 在第一轮就命中,从不解析域名。
