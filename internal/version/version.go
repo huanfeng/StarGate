@@ -5,7 +5,7 @@ import "runtime/debug"
 
 // Base is the version being developed; a test keeps it equal to the VERSION
 // file, which release tags must match.
-const Base = "0.2.0"
+const Base = "0.2.1"
 
 // Version is set by release builds with -ldflags "-X"; other builds report
 // Base with a -dev suffix and, when known, the commit.
