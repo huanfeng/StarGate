@@ -8,3 +8,6 @@ require (
 )
 
 require github.com/godbus/dbus/v5 v5.1.0 // indirect
+
+// 带 Windows 托盘图标修复,见 third_party/systray/PATCHES.md
+replace fyne.io/systray => ./third_party/systray

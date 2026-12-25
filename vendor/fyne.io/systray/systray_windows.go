@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -36,38 +37,39 @@ var (
 	s32              = windows.NewLazySystemDLL("Shell32.dll")
 	pShellNotifyIcon = s32.NewProc("Shell_NotifyIconW")
 
-	u32                    = windows.NewLazySystemDLL("User32.dll")
-	pCreateMenu            = u32.NewProc("CreateMenu")
-	pCreatePopupMenu       = u32.NewProc("CreatePopupMenu")
-	pCreateWindowEx        = u32.NewProc("CreateWindowExW")
-	pDefWindowProc         = u32.NewProc("DefWindowProcW")
-	pDeleteMenu            = u32.NewProc("DeleteMenu")
-	pDestroyMenu           = u32.NewProc("DestroyMenu")
-	pRemoveMenu            = u32.NewProc("RemoveMenu")
-	pDestroyWindow         = u32.NewProc("DestroyWindow")
-	pDispatchMessage       = u32.NewProc("DispatchMessageW")
-	pDrawIconEx            = u32.NewProc("DrawIconEx")
-	pGetCursorPos          = u32.NewProc("GetCursorPos")
-	pGetDC                 = u32.NewProc("GetDC")
-	pGetMessage            = u32.NewProc("GetMessageW")
-	pGetSystemMetrics      = u32.NewProc("GetSystemMetrics")
-	pInsertMenuItem        = u32.NewProc("InsertMenuItemW")
-	pLoadCursor            = u32.NewProc("LoadCursorW")
-	pLoadIcon              = u32.NewProc("LoadIconW")
-	pLoadImage             = u32.NewProc("LoadImageW")
-	pPostMessage           = u32.NewProc("PostMessageW")
-	pPostQuitMessage       = u32.NewProc("PostQuitMessage")
-	pRegisterClass         = u32.NewProc("RegisterClassExW")
-	pRegisterWindowMessage = u32.NewProc("RegisterWindowMessageW")
-	pReleaseDC             = u32.NewProc("ReleaseDC")
-	pSetForegroundWindow   = u32.NewProc("SetForegroundWindow")
-	pSetMenuInfo           = u32.NewProc("SetMenuInfo")
-	pSetMenuItemInfo       = u32.NewProc("SetMenuItemInfoW")
-	pShowWindow            = u32.NewProc("ShowWindow")
-	pTrackPopupMenu        = u32.NewProc("TrackPopupMenu")
-	pTranslateMessage      = u32.NewProc("TranslateMessage")
-	pUnregisterClass       = u32.NewProc("UnregisterClassW")
-	pUpdateWindow          = u32.NewProc("UpdateWindow")
+	u32                          = windows.NewLazySystemDLL("User32.dll")
+	pCreateMenu                  = u32.NewProc("CreateMenu")
+	pCreatePopupMenu             = u32.NewProc("CreatePopupMenu")
+	pCreateWindowEx              = u32.NewProc("CreateWindowExW")
+	pDefWindowProc               = u32.NewProc("DefWindowProcW")
+	pDeleteMenu                  = u32.NewProc("DeleteMenu")
+	pDestroyMenu                 = u32.NewProc("DestroyMenu")
+	pRemoveMenu                  = u32.NewProc("RemoveMenu")
+	pDestroyWindow               = u32.NewProc("DestroyWindow")
+	pDispatchMessage             = u32.NewProc("DispatchMessageW")
+	pDrawIconEx                  = u32.NewProc("DrawIconEx")
+	pGetCursorPos                = u32.NewProc("GetCursorPos")
+	pGetDC                       = u32.NewProc("GetDC")
+	pGetMessage                  = u32.NewProc("GetMessageW")
+	pGetSystemMetrics            = u32.NewProc("GetSystemMetrics")
+	pInsertMenuItem              = u32.NewProc("InsertMenuItemW")
+	pLoadCursor                  = u32.NewProc("LoadCursorW")
+	pLoadIcon                    = u32.NewProc("LoadIconW")
+	pLoadImage                   = u32.NewProc("LoadImageW")
+	pPostMessage                 = u32.NewProc("PostMessageW")
+	pPostQuitMessage             = u32.NewProc("PostQuitMessage")
+	pRegisterClass               = u32.NewProc("RegisterClassExW")
+	pRegisterWindowMessage       = u32.NewProc("RegisterWindowMessageW")
+	pChangeWindowMessageFilterEx = u32.NewProc("ChangeWindowMessageFilterEx")
+	pReleaseDC                   = u32.NewProc("ReleaseDC")
+	pSetForegroundWindow         = u32.NewProc("SetForegroundWindow")
+	pSetMenuInfo                 = u32.NewProc("SetMenuInfo")
+	pSetMenuItemInfo             = u32.NewProc("SetMenuItemInfoW")
+	pShowWindow                  = u32.NewProc("ShowWindow")
+	pTrackPopupMenu              = u32.NewProc("TrackPopupMenu")
+	pTranslateMessage            = u32.NewProc("TranslateMessage")
+	pUnregisterClass             = u32.NewProc("UnregisterClassW")
+	pUpdateWindow                = u32.NewProc("UpdateWindow")
 
 	// ErrTrayNotReadyYet is returned by functions when they are called before the tray has been initialized.
 	ErrTrayNotReadyYet = errors.New("tray not ready yet")
@@ -238,6 +240,39 @@ type winTray struct {
 	wmTaskbarCreated uint32
 
 	initialized atomic.Bool
+
+	// gone is set (under muNID) once the icon is removed for good.
+	gone bool
+}
+
+// ensureIcon adds the icon unless the shell already has it. NIM_ADD fails
+// while the taskbar is not up yet (autostart at logon), and may time out yet
+// succeed, so a successful NIM_MODIFY counts as present.
+func (t *winTray) ensureIcon() bool {
+	t.muNID.Lock()
+	defer t.muNID.Unlock()
+	if t.gone || t.nid == nil {
+		return true
+	}
+	return t.nid.modify() == nil || t.nid.add() == nil
+}
+
+// keepIcon retries quickly while the icon is missing and checks now and then
+// that it is still there (a missed TaskbarCreated, a restarted shell).
+func (t *winTray) keepIcon() {
+	for {
+		wait := 15 * time.Second
+		if !t.ensureIcon() {
+			wait = 2 * time.Second
+		}
+		time.Sleep(wait)
+		t.muNID.RLock()
+		gone := t.gone
+		t.muNID.RUnlock()
+		if gone {
+			return
+		}
+	}
 }
 
 // isReady checks if the tray as already been initialized. It is not goroutine safe with in regard to the initialization function, but prevents a panic when functions are called too early.
@@ -315,6 +350,9 @@ func (t *winTray) wndProc(hWnd windows.Handle, message uint32, wParam, lParam ui
 		t.wcex.unregister()
 	case WM_DESTROY:
 		// same as WM_ENDSESSION, but throws 0 exit code after all
+		t.muNID.Lock()
+		t.gone = true
+		t.muNID.Unlock()
 		defer pPostQuitMessage.Call(uintptr(int32(0)))
 		fallthrough
 	case WM_ENDSESSION:
@@ -332,9 +370,7 @@ func (t *winTray) wndProc(hWnd windows.Handle, message uint32, wParam, lParam ui
 			systrayRightClick()
 		}
 	case t.wmTaskbarCreated: // on explorer.exe restarts
-		t.muNID.Lock()
-		t.nid.add()
-		t.muNID.Unlock()
+		t.ensureIcon()
 	default:
 		// Calls the default window procedure to provide default processing for any window messages that an application does not process.
 		// https://msdn.microsoft.com/en-us/library/windows/desktop/ms633572(v=vs.85).aspx
@@ -458,6 +494,14 @@ func (t *winTray) initInstance() error {
 	}
 	t.window = windows.Handle(windowHandle)
 
+	// An elevated process does not receive broadcasts from the (unelevated)
+	// shell unless allowed: without this the icon never returns after
+	// explorer.exe restarts.
+	const MSGFLT_ALLOW = 1
+	if pChangeWindowMessageFilterEx.Find() == nil {
+		pChangeWindowMessageFilterEx.Call(uintptr(t.window), uintptr(t.wmTaskbarCreated), MSGFLT_ALLOW, 0)
+	}
+
 	pShowWindow.Call(
 		uintptr(t.window),
 		uintptr(SW_HIDE),
@@ -477,7 +521,13 @@ func (t *winTray) initInstance() error {
 	}
 	t.nid.Size = uint32(unsafe.Sizeof(*t.nid))
 
-	return t.nid.add()
+	// A failure here is not fatal: the menu is still built and keepIcon adds
+	// the icon once the taskbar is ready.
+	if err := t.nid.add(); err != nil {
+		log.Printf("systray: icon not added yet: %s\n", err)
+	}
+	go t.keepIcon()
+	return nil
 }
 
 func (t *winTray) createMenu() error {
@@ -959,6 +1009,7 @@ func quit() {
 	)
 
 	wt.muNID.Lock()
+	wt.gone = true
 	if wt.nid != nil {
 		wt.nid.delete()
 	}
