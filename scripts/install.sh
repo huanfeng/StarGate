@@ -146,6 +146,7 @@ done
 
 echo "==> 安装 systemd 服务"
 install -m 0644 "$here/../packaging/systemd/stargate.service" /etc/systemd/system/stargate.service
+install -m 0644 "$here/../packaging/systemd/stargate-update.service" /etc/systemd/system/stargate-update.service
 if [ ! -f /etc/stargate/stargate.env ]; then
   cat > /etc/stargate/stargate.env <<'ENV'
 # StarGate 环境配置(0600)。取消注释以自定义:

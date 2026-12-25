@@ -79,7 +79,7 @@ jobs:
             GOOS=linux GOARCH=$arch CGO_ENABLED=0 go build -trimpath \
               -ldflags "$LDFLAGS" -o "$d/bin/stargate" ./cmd/stargate
             cp scripts/install.sh scripts/uninstall.sh "$d/scripts/"
-            cp packaging/systemd/stargate.service "$d/packaging/systemd/"
+            cp packaging/systemd/stargate.service packaging/systemd/stargate-update.service "$d/packaging/systemd/"
             cp README.md LICENSE "$d/"
             tar -C dist -czf "dist/$name.tar.gz" "$name"
           done

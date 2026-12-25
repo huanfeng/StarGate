@@ -42,6 +42,8 @@ type App interface {
 	SetTun(on bool) error
 	Relaunch() error
 	RestartService() error
+	CheckUpdate() (string, error)
+	ApplyUpdate() error
 }
 
 type Options struct {
@@ -97,6 +99,8 @@ type tray struct {
 	elevItem *systray.MenuItem
 	refresh  chan struct{}
 	lastTap  time.Time
+	updItem  *systray.MenuItem
+	newVer   string // set once a check found a newer version
 	lastOpen time.Time
 }
 
@@ -173,6 +177,8 @@ func (t *tray) ready() {
 	systray.AddSeparator()
 	open := systray.AddMenuItem("打开管理界面", "")
 	on(open, t.openUI)
+	t.updItem = systray.AddMenuItem("检查更新", "检查 StarGate 新版本")
+	on(t.updItem, t.checkOrApply)
 	if autostartSupported() {
 		t.autoItem = systray.AddMenuItemCheckbox("开机自启", "登录 Windows 后自动启动 StarGate", autostartEnabled())
 		on(t.autoItem, func() {
@@ -240,6 +246,40 @@ func (t *tray) setErr(err error) {
 	} else {
 		t.lastErr = ""
 	}
+}
+
+// checkOrApply first looks for a newer version; a second click installs it.
+func (t *tray) checkOrApply() {
+	t.mu.Lock()
+	ver := t.newVer
+	t.mu.Unlock()
+	t.updItem.Disable()
+	defer t.updItem.Enable()
+	if ver != "" {
+		t.updItem.SetTitle("正在更新到 " + ver + "…")
+		err := t.o.App.ApplyUpdate()
+		if err != nil {
+			t.updItem.SetTitle("更新到 " + ver + " 并重启")
+		}
+		t.setErr(err)
+		t.kick()
+		return
+	}
+	t.updItem.SetTitle("正在检查更新…")
+	ver, err := t.o.App.CheckUpdate()
+	t.setErr(err)
+	switch {
+	case err != nil:
+		t.updItem.SetTitle("检查更新")
+	case ver == "":
+		t.updItem.SetTitle("已是最新版本(点击重新检查)")
+	default:
+		t.mu.Lock()
+		t.newVer = ver
+		t.mu.Unlock()
+		t.updItem.SetTitle("更新到 " + ver + " 并重启")
+	}
+	t.kick()
 }
 
 func (t *tray) openUI() {

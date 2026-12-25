@@ -22,6 +22,7 @@ import (
 	"stargate/internal/gateway"
 	"stargate/internal/httpapi"
 	"stargate/internal/node"
+	"stargate/internal/selfupdate"
 	"stargate/internal/service"
 	"stargate/internal/store"
 	"stargate/internal/sub"
@@ -81,6 +82,14 @@ func main() {
 	}
 	if len(args) == 0 || args[0] == "-h" || args[0] == "help" {
 		fmt.Printf(usage, store.DefaultDataPath())
+		return
+	}
+	// Run by stargate-update.service; must not open (or write) the state file.
+	if args[0] == "apply-update" && len(args) == 2 {
+		if err := selfupdate.ApplyStaged(args[1], selfupdate.ServiceExe); err != nil {
+			fmt.Fprintln(os.Stderr, "错误:", err)
+			os.Exit(1)
+		}
 		return
 	}
 	if err := dispatch(dataPath, args); err != nil {

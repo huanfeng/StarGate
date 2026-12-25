@@ -516,3 +516,15 @@ export interface NotifyData {
   catalog: NotifyDef[]
   status: NotifyStatus
 }
+
+export interface UpdateState {
+  current: string
+  supported: boolean
+  reason?: string
+  latest?: string
+  notes?: string
+  url?: string
+  has_update: boolean
+  job?: Job
+  last?: { version: string; ok: boolean; error?: string; time: number }
+}

@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"syscall"
@@ -77,6 +78,17 @@ func cmdClient(st *store.Store) error {
 				return err
 			}
 			go func() { time.Sleep(300 * time.Millisecond); tray.Stop() }() // the elevated copy takes over
+			return nil
+		}
+	}
+	if exe, err := os.Executable(); err == nil {
+		_ = os.Remove(exe + ".old") // left by a previous update
+		srv.Restart = func() error {
+			cmd := exec.Command(exe, "client", "--after", fmt.Sprint(os.Getpid()))
+			if err := cmd.Start(); err != nil {
+				return err
+			}
+			go func() { time.Sleep(time.Second); tray.Stop() }() // the new copy takes over
 			return nil
 		}
 	}

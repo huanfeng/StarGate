@@ -1,0 +1,8 @@
+[Unit]
+Description=StarGate self-update (started from the web UI)
+
+[Service]
+Type=oneshot
+# 主服务有文件系统保护,写不了 /usr/local/bin;由本单元替换程序、重启并在失败时回滚
+ExecStart=/usr/local/bin/stargate apply-update /var/lib/stargate
+TimeoutStartSec=120

@@ -583,3 +583,14 @@ func extractMissingGeo(zr *zip.Reader, dir string) {
 		}
 	}
 }
+
+// Download fetches url (at most max bytes) with progress and stall protection.
+func Download(ctx context.Context, cl *http.Client, url string, max int64, stage string, pr Progress) ([]byte, error) {
+	if pr == nil {
+		pr = noProgress
+	}
+	return downloadP(ctx, cl, url, max, stage, pr)
+}
+
+// Newer reports whether version a is newer than b ("0.2.10" > "0.2.9").
+func Newer(a, b string) bool { return newer(a, b) }

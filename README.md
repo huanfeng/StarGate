@@ -19,6 +19,8 @@ StarGate 是 Star 系列中的代理网关:基于 Xray,Linux 上作为透明代�
 
 缺少依赖时会询问是否用系统包管理器安装(`curl | sh` 时从终端读取确认;无终端则需加 `-y`)。脚本会校验 sha256、安装 stargate 与 Xray/geodata、启用 systemd 服务。重复运行即升级(会重启服务,期间代理短暂中断)。**在网关本机上**安装或升级时,本机出站默认不经过代理,可能连不上 GitHub:让 curl 走 StarGate 自己的本地 socks 入口即可,例如 `curl -fsSL …/get.sh | sudo ALL_PROXY=socks5h://127.0.0.1:<helper 端口> sh`(也可用 `STARGATE_MIRROR`)。容器(LXC)里需在宿主机先加载 `nft_tproxy nft_socket`。
 
+**在应用内更新**:组件页的“StarGate”卡片(Windows 托盘菜单也有“检查更新”),只在点击时检查和安装。网关上由 `stargate-update.service` 替换程序并重启,新版本起不来会回滚。scoop 安装的请用 `scoop update stargate`。只更新程序本身;systemd 单元等有变化时重新运行 `get.sh`。
+
 **卸载**:`sudo stargate-uninstall`(保留数据)或 `sudo stargate-uninstall --purge`(同时删除数据与 Xray),加 `-y` 跳过确认。卸载前先把客户端的网关/DHCP 改回主路由。
 
 **下载源**:Xray 与 geodata 依次尝试你填写的地址(设置页的下载地址,或 `STARGATE_XRAY_BASE` / `STARGATE_GEO_BASE`)、GitHub、公共加速站(gh-proxy.com、ghproxy.net,geodata 另有 jsDelivr)。首次安装固定使用测试过的 Xray 版本并按内置 sha256 校验;之后更新的校验值只从 GitHub 获取。自己填写的下载地址视为可信:拿不到 GitHub 校验值时会使用它提供的校验文件。

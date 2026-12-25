@@ -22,6 +22,7 @@ import (
 	"stargate/internal/compile/xray"
 	"stargate/internal/doctor"
 	"stargate/internal/gateway"
+	"stargate/internal/selfupdate"
 	"stargate/internal/service"
 	"stargate/internal/store"
 	"stargate/internal/version"
@@ -56,6 +57,9 @@ type Server struct {
 	Desktop bool
 	// Elevate relaunches the process with administrator rights (desktop client).
 	Elevate func() error
+	// Restart starts the (updated) program again and exits (desktop client).
+	Restart func() error
+	release *selfupdate.Release // last check, guarded by curMu
 }
 
 func New(st *store.Store, svc *service.Service, gw *gateway.Gateway, allowWeak bool) *Server {
@@ -217,6 +221,9 @@ func (s *Server) Handler() http.Handler {
 	api("POST /api/traffic/reset", s.resetTraffic)
 	api("GET /api/check", s.listChecks)
 	api("POST /api/check", s.connectivity)
+	api("GET /api/update", s.updateStatus)
+	api("POST /api/update/check", s.updateCheck)
+	api("POST /api/update/apply", s.updateApply)
 	api("GET /api/core", s.coreStatus)
 	api("POST /api/core/check", s.checkCore)
 	api("POST /api/core/update", s.updateCore)

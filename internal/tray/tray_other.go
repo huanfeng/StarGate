@@ -16,6 +16,8 @@ type App interface {
 	AutoLoginURL(base string) string
 	SetTun(on bool) error
 	Relaunch() error
+	CheckUpdate() (string, error)
+	ApplyUpdate() error
 }
 
 type Options struct {

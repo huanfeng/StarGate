@@ -14,7 +14,7 @@ if [ "$YES" != 1 ] && [ -t 0 ]; then printf "继续? [y/N] "; read -r a; [ "$a" 
 systemctl disable --now stargate.service 2>/dev/null || true
 # 兜底: 只清除 StarGate 自己的 nft 表/策略路由
 [ -x /usr/local/bin/stargate ] && STARGATE_DATA=/var/lib/stargate/state.json /usr/local/bin/stargate rules clear || true
-rm -f /etc/systemd/system/stargate.service /usr/local/bin/stargate /etc/modules-load.d/stargate.conf
+rm -f /etc/systemd/system/stargate.service /etc/systemd/system/stargate-update.service /usr/local/bin/stargate.old /usr/local/bin/stargate /etc/modules-load.d/stargate.conf
 systemctl daemon-reload
 if [ "$PURGE" = 1 ]; then
   rm -rf /var/lib/stargate /etc/stargate /opt/stargate

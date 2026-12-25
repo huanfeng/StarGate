@@ -3,7 +3,7 @@ import { CheckCircle2, CircleAlert, DownloadCloud, ListTree, RefreshCw, SearchCh
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Badge, Button, Card, Dialog, Input, Field, Select, TopBar } from '@star/ui'
-import { api, formatBytes, type Category, type CoreData, type GeoDetail, type Job, type RemoteInfo, type SettingsData } from '../lib/api'
+import { api, formatBytes, type Category, type CoreData, type GeoDetail, type UpdateState, type Job, type RemoteInfo, type SettingsData } from '../lib/api'
 import { onError } from '../lib/notify'
 import { ScheduleCard } from '../components/ScheduleCard'
 
@@ -220,6 +220,84 @@ function GeoCard({ g, job }: { g: GeoDetail; job?: Job }) {
   )
 }
 
+function AppUpdateCard() {
+  const qc = useQueryClient()
+  // 安装时服务会重启,期间请求失败属正常,继续轮询直到版本变化
+  const [waiting, setWaiting] = useState<string | null>(null)
+  const q = useQuery({
+    queryKey: ['update'],
+    queryFn: () => api<UpdateState>('/api/update'),
+    refetchInterval: (x) => (x.state.data?.job?.running || waiting ? 1500 : false),
+  })
+  const u = q.data
+  const check = useMutation({
+    mutationFn: () => api<UpdateState>('/api/update/check', { method: 'POST', body: {} }),
+    onSuccess: (r) => qc.setQueryData(['update'], r),
+    onError,
+  })
+  const apply = useMutation({
+    mutationFn: () => api<Job>('/api/update/apply', { method: 'POST', body: {} }),
+    onSuccess: () => {
+      setWaiting(u?.current ?? null)
+      return qc.invalidateQueries({ queryKey: ['update'] })
+    },
+    onError,
+  })
+  useEffect(() => {
+    if (!waiting || !u) return
+    if (u.current !== waiting) {
+      toast.success(`StarGate 已更新到 ${u.current},页面即将刷新`)
+      setWaiting(null)
+      setTimeout(() => location.reload(), 1500)
+    } else if (u.job?.error || (u.last && !u.last.ok)) {
+      toast.error(`更新失败: ${u.job?.error ?? u.last?.error}`)
+      setWaiting(null)
+    }
+  }, [u, waiting])
+  if (!u) return null
+  const running = !!u.job?.running || !!waiting || apply.isPending
+  return (
+    <Card className="grid gap-3 p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold">StarGate</div>
+          <p className="mt-0.5 text-xs text-muted">本程序。仅在你点击时检查和更新;更新会重启 StarGate,代理短暂中断。</p>
+        </div>
+        <Badge tone="success">v{u.current}</Badge>
+      </div>
+      {!u.supported && <p className="text-xs text-muted">{u.reason}</p>}
+      {u.latest && (
+        <div className="grid gap-1 rounded-xl border border-border px-3 py-2 text-xs">
+          <span>{u.has_update ? `有新版本 ${u.latest}` : '已是最新版本'}</span>
+          {u.has_update && u.notes && <pre className="max-h-40 overflow-auto whitespace-pre-wrap text-muted">{u.notes}</pre>}
+          {u.url && (
+            <a className="text-accent" href={u.url} target="_blank" rel="noreferrer">
+              发布说明
+            </a>
+          )}
+        </div>
+      )}
+      {u.job?.running && <JobProgress job={u.job} />}
+      {!running && (u.job?.error || (u.last && !u.last.ok)) && (
+        <div className="flex items-start gap-2 rounded-xl bg-danger-soft px-3 py-2 text-xs text-danger">
+          <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
+          <span className="break-all">上次更新失败:{u.job?.error ?? u.last?.error}</span>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" loading={check.isPending} disabled={running} onClick={() => check.mutate()}>
+          <SearchCheck className="size-4" /> 检查更新
+        </Button>
+        {u.supported && u.has_update && (
+          <Button size="sm" variant="primary" loading={running} onClick={() => apply.mutate()}>
+            <RefreshCw className="size-4" /> {running ? '更新中' : `更新到 ${u.latest}`}
+          </Button>
+        )}
+      </div>
+    </Card>
+  )
+}
+
 function SourceSettings({ core }: { core: CoreData }) {
   const qc = useQueryClient()
   const [geo, setGeo] = useState(core.geo_base)
@@ -285,6 +363,7 @@ export default function ComponentsPage() {
         title="组件更新"
         desc={`下载${c?.running ? '经代理(透明代理运行中)' : '直连(透明代理未运行)'};下载后校验 SHA-256、检查内容并用当前配置验证,全部通过才替换,失败不影响运行。`}
       />
+      <AppUpdateCard />
       {c && (
         <>
           <ComponentCard
